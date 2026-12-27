@@ -109,6 +109,14 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: go.sum
 
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
       - name: Checkout system at locked commit
         uses: actions/checkout@v4
         with:
