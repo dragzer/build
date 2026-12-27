@@ -19,6 +19,7 @@ while [ "$#" -gt 0 ]; do
 done
 
 mkdir -p "$OUT_DIR/bin" "$OUT_DIR/bundle/deploy" "$OUT_DIR/bundle/targets"
+OUT_DIR="$(cd "$OUT_DIR" && pwd)"
 log() { printf '==> %s\n' "$*"; }
 
 log "building dragzer-build binaries ($VERSION)"
