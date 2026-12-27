@@ -3,16 +3,20 @@
 # database, seed data, then replace only admin-api/jobs-runner with the new
 # full edition binaries against the same database.
 #
-# OLD_SYSTEM_DIR must be a checkout of the previous release's system commit
-# (for v0.1.3 this is the pre-plugin-extraction tree that still bundles
-# notice/member). The new system + plugins are staged from SYSTEM_DIR and
-# editions/full.yaml.
+# OLD_SYSTEM_DIR must be a checkout of the previous release's system commit.
+# Releases up to v0.1.3 are pre-plugin-extraction trees that still bundle
+# notice/member under backend/plugins, so their images build straight from that
+# checkout. From v0.1.4 on the system tree no longer carries plugin sources, so
+# the previous release's staging is assembled from OLD_SYSTEM_DIR plus the
+# plugin pins in OLD_LOCK (that release's release.lock.json). The new system +
+# plugins are staged from SYSTEM_DIR and editions/full.yaml.
 set -Eeuo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD_DIR="${BUILD_DIR:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 SYSTEM_DIR="${SYSTEM_DIR:-$(cd "$BUILD_DIR/.." && pwd)/system}"
 OLD_SYSTEM_DIR="${OLD_SYSTEM_DIR:?set OLD_SYSTEM_DIR to the previous release system checkout}"
+OLD_LOCK="${OLD_LOCK:-}"
 DRAGZER_BUILD="${DRAGZER_BUILD:-dragzer-build}"
 PROJECT="${SMOKE_PROJECT:-dragz-upgrade-smoke}"
 API_PORT="${SMOKE_API_PORT:-25280}"
@@ -34,11 +38,11 @@ trap cleanup EXIT
 [ -d "$OLD_SYSTEM_DIR/backend" ] || fail "OLD_SYSTEM_DIR=$OLD_SYSTEM_DIR does not look like a system checkout"
 command -v "$DRAGZER_BUILD" >/dev/null 2>&1 || fail "dragzer-build binary not found (set DRAGZER_BUILD)"
 
-assemble_full() {
-  local ws="$1"
+assemble_edition() {
+  local system="$1" ws="$2" edition="$3" label="$4"
   rm -rf "$ws"
-  "$DRAGZER_BUILD" staging -system "$SYSTEM_DIR" -workspace "$ws" -force >/dev/null
-  python3 - "$BUILD_DIR/editions/full.yaml" <<'PY' | while read -r id repo ref; do
+  "$DRAGZER_BUILD" staging -system "$system" -workspace "$ws" -force >/dev/null
+  python3 - "$edition" <<'PY' | while read -r id repo ref; do
 import sys, yaml
 doc = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
 for p in doc.get("plugins") or []:
@@ -46,7 +50,27 @@ for p in doc.get("plugins") or []:
 PY
     "$DRAGZER_BUILD" assemble -workspace "$ws" -repo "$repo" -ref "$ref" -force >/dev/null
   done
-  ok "assembled new full staging"
+  ok "assembled $label"
+}
+
+assemble_from_lock() {
+  local system="$1" ws="$2" lock="$3" label="$4"
+  rm -rf "$ws"
+  "$DRAGZER_BUILD" staging -system "$system" -workspace "$ws" -force >/dev/null
+  python3 - "$lock" <<'PY' | while read -r id repo ref; do
+import json, sys
+doc = json.load(open(sys.argv[1], encoding="utf-8"))
+for p in doc.get("plugins") or []:
+    print(p["id"], p["repo"], p["ref"])
+PY
+    "$DRAGZER_BUILD" assemble -workspace "$ws" -repo "$repo" -ref "$ref" -force >/dev/null
+  done
+  ok "assembled $label"
+}
+
+# Releases up to v0.1.3 bundle the plugin sources in the system tree.
+old_tree_bundles_plugins() {
+  [ -d "$OLD_SYSTEM_DIR/backend/plugins/notice" ] && [ -d "$OLD_SYSTEM_DIR/backend/plugins/member" ]
 }
 
 build_images() {
@@ -64,10 +88,18 @@ use_label() {
 }
 
 NEW_WS="$WORK/new-full"
-log "building previous-release images from $OLD_SYSTEM_DIR"
-build_images old "$OLD_SYSTEM_DIR"
+if old_tree_bundles_plugins; then
+  log "building previous-release images from bundled tree $OLD_SYSTEM_DIR"
+  build_images old "$OLD_SYSTEM_DIR"
+else
+  [ -n "$OLD_LOCK" ] && [ -f "$OLD_LOCK" ] || fail "OLD_LOCK must point at the previous release's release.lock.json (system tree no longer bundles plugins)"
+  OLD_WS="$WORK/old-full"
+  log "assembling previous-release staging from $OLD_SYSTEM_DIR + $OLD_LOCK"
+  assemble_from_lock "$OLD_SYSTEM_DIR" "$OLD_WS" "$OLD_LOCK" "previous-release full staging"
+  build_images old "$OLD_WS"
+fi
 log "building new full-edition staging and images"
-assemble_full "$NEW_WS"
+assemble_edition "$SYSTEM_DIR" "$NEW_WS" "$BUILD_DIR/editions/full.yaml" "new full staging"
 build_images new "$NEW_WS"
 
 SMOKE_WORKSPACE="$NEW_WS"

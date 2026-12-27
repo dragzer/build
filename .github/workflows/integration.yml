@@ -225,18 +225,18 @@ jobs:
           go-version-file: system/backend/go.mod
           cache-dependency-path: system/backend/go.sum
 
-      - name: Resolve previous release system ref
+      - name: Resolve previous release lock
         id: prev
         env:
           GH_TOKEN: ${{ github.token }}
           PREVIOUS_RELEASE: ${{ inputs.previous_release || 'v0.1.4' }}
         run: |
           set -euo pipefail
-          ref=$(gh api "repos/dragzer/build/contents/release.lock.json?ref=${PREVIOUS_RELEASE}" \
-            -H "Accept: application/vnd.github.raw" \
-            | python3 -c 'import json,sys; print(json.load(sys.stdin)["system"]["ref"])')
+          gh api "repos/dragzer/build/contents/release.lock.json?ref=${PREVIOUS_RELEASE}" \
+            -H "Accept: application/vnd.github.raw" > "$PWD/old-lock.json"
+          ref=$(python3 -c 'import json; print(json.load(open("old-lock.json"))["system"]["ref"])')
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
-          echo "previous release ${PREVIOUS_RELEASE} system=$ref"
+          python3 -c 'import json,sys; d=json.load(open("old-lock.json")); pins=", ".join("%s@%s" % (p["id"], p["ref"][:7]) for p in d.get("plugins") or []) or "(bundled)"; print("previous release %s system=%s plugins=%s" % (sys.argv[1], d["system"]["ref"], pins))' "${PREVIOUS_RELEASE}"
 
       - name: Checkout previous system
         uses: actions/checkout@v4
@@ -255,5 +255,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          export BUILD_DIR="$PWD/build" SYSTEM_DIR="$PWD/system" OLD_SYSTEM_DIR="$PWD/old-system" DRAGZER_BUILD=/usr/local/bin/dragzer-build
+          export BUILD_DIR="$PWD/build" SYSTEM_DIR="$PWD/system" OLD_SYSTEM_DIR="$PWD/old-system" OLD_LOCK="$PWD/old-lock.json" DRAGZER_BUILD=/usr/local/bin/dragzer-build
           bash build/scripts/upgrade-smoke.sh
