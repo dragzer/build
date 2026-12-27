@@ -3,7 +3,7 @@
   "edition": "full",
   "system": {
     "repo": "dragzer/system",
-    "ref": "32b08035a44c3b6a0246f9d031d08a6defc82d92"
+    "ref": "e591f24b5e22b7f7752b8978410ddc4c6722b5d0"
   },
   "plugins": [
     {
@@ -34,6 +34,6 @@
   },
   "build": {
     "version": "1.0.0",
-    "commit": "5e5226499e425a771e5ba73f7757091a24ab363e"
+    "commit": "778989c0e5fca4ecbf3a33c55b872ffd79b2a9e6"
   }
 }
