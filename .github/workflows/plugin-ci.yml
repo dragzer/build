@@ -23,7 +23,8 @@ on:
         type: string
         default: v0.1.0
     secrets:
-      github_token:
+      system_token:
+        description: Optional token for checking out dragzer/system (defaults to github.token)
         required: false
 
 permissions:
@@ -52,7 +53,7 @@ jobs:
       PLUGIN_ID: ${{ inputs.plugin_id }}
       BUILD_VERSION: ${{ inputs.build_version }}
       DRAGZ_VERIFY_DSN: postgres://dragz:dragz@127.0.0.1:5432/dragz_verify?sslmode=disable
-      GH_TOKEN: ${{ secrets.github_token || github.token }}
+      GH_TOKEN: ${{ secrets.system_token || github.token }}
     steps:
       - name: Checkout plugin
         uses: actions/checkout@v4
@@ -65,7 +66,7 @@ jobs:
           repository: dragzer/system
           ref: ${{ inputs.system_ref }}
           path: system
-          token: ${{ secrets.github_token || github.token }}
+          token: ${{ secrets.system_token || github.token }}
 
       - name: Set up Go
         uses: actions/setup-go@v5
