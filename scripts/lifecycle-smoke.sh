@@ -107,7 +107,7 @@ psql_exec "INSERT INTO sys_role_menu (role_id, menu_id, tenant_id) SELECT 1, id,
 
 RLS_TABLES="$(psql_q "SELECT count(*) FROM pg_class WHERE relname IN ('member_level','member_tenant_member','member_ledger') AND relkind = 'r' AND relrowsecurity AND relforcerowsecurity")"
 assert_eq 3 "$RLS_TABLES" "member plugin tables with FORCE RLS"
-APP_BYPASS="$(psql_q "SELECT rolbypassrls::text FROM pg_roles WHERE rolname = 'dragz_app'")"
+APP_BYPASS="$(psql_q "SELECT CASE WHEN rolbypassrls THEN 't' ELSE 'f' END FROM pg_roles WHERE rolname = 'dragz_app'")"
 assert_eq f "$APP_BYPASS" "dragz_app rolbypassrls"
 
 rls_count() {

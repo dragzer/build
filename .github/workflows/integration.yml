@@ -113,9 +113,10 @@ jobs:
           go test -race ./...
 
       - name: Tenant isolation (real PostgreSQL)
+        working-directory: staging/backend
         run: |
           set -euo pipefail
-          bash backend/scripts/verify-rls.sh
+          bash scripts/verify-rls.sh
 
       - name: OpenAPI golden check
         run: |
