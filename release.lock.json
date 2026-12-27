@@ -3,13 +3,13 @@
   "edition": "full",
   "system": {
     "repo": "dragzer/system",
-    "ref": "671c6add20ad92228562c0ddeced782ec0ffbaf2"
+    "ref": "f7de564534ae43c26fac114b6d6f4bdc08f916f2"
   },
   "plugins": [
     {
       "id": "member",
       "repo": "dragzer/member",
-      "ref": "f72ae1c833f64c59150e4649e482b1d9d64aa8b3",
+      "ref": "e4ee72c7369ed16aaebcb0568ad75928099a6690",
       "version": "0.1.0",
       "manifestSha256": "249b85ab81be707c02cfac00ddde118829adeffb8929830e9afae1aba186762d",
       "dependsOn": [
@@ -19,7 +19,7 @@
     {
       "id": "notice",
       "repo": "dragzer/notice",
-      "ref": "e5823e795c49fcc5190834abb81bdcd82e17ab76",
+      "ref": "d5927b985f14f1cce0b8001864f6a3cf5c0dc57d",
       "version": "0.1.0",
       "manifestSha256": "a9e4e58205e36323d29abf4d99d509ef52c0265e773e05886c077d4ea880c032",
       "dependsOn": [
@@ -28,12 +28,12 @@
     }
   ],
   "deps": {
-    "goModSha256": "f74bdb6ddf8fa28d3a9e0798f946384aff11e3bbbef8c6d7558989cc29d11e61",
-    "goSumSha256": "e6b375f0e6195d67652822ff169ea28a6146a8f8787b3fbf736b375b6aaf38b3",
+    "goModSha256": "c64d23d9f453db43cfcc243678b8ef75f8d022c00eaed26b9691f976a7c1b6fe",
+    "goSumSha256": "50c4a660749ffbafca1cfdac6a531dac8e2a3d68ce89d5619c6b5cbe2dec00b6",
     "pnpmLockSha256": "60ce1d4f28d4ca5ecd7a8ca4094f4422a025bacb91eb5fcf02a74f612e241615"
   },
   "build": {
     "version": "1.0.0",
-    "commit": "543a9feac2e48887b6f396b918af27348eefbdb1"
+    "commit": "3bc9c54fac70d984b679f1a841a37518ac07e883"
   }
 }
