@@ -119,6 +119,9 @@ rls_count() {
 assert_eq 1 "$(rls_count 1)" "dragz_app sees own tenant member_level"
 assert_eq 0 "$(rls_count 2)" "dragz_app cannot cross tenant boundary"
 
+GRANT_ROWS_SQL="SELECT rm.role_id || '|' || COALESCE(r.code, '?') || '|' || rm.menu_id || '|' || m.code || '|' || m.type || '|' || m.deleted_at IS NOT NULL FROM sys_role_menu rm JOIN sys_menu m ON m.id = rm.menu_id LEFT JOIN sys_role r ON r.id = rm.role_id WHERE m.plugin_id IN ('notice','member') ORDER BY rm.menu_id, rm.role_id"
+psql_q "$GRANT_ROWS_SQL" > /tmp/smoke-grants-full.txt
+
 MENUS_VISIBLE_FULL="$(psql_q "SELECT count(*) FROM sys_menu WHERE plugin_id IN ('notice','member') AND deleted_at IS NULL")"
 MENUS_TOTAL_FULL="$(psql_q "SELECT count(*) FROM sys_menu WHERE plugin_id IN ('notice','member')")"
 GRANTS_FULL="$(psql_q "SELECT count(*) FROM sys_role_menu rm JOIN sys_menu m ON m.id = rm.menu_id WHERE m.plugin_id IN ('notice','member')")"
@@ -149,6 +152,10 @@ assert_eq 404 "$(http_status "$TOKEN" /api/member/levels)" "core hides /api/memb
 MENUS_VISIBLE_CORE="$(psql_q "SELECT count(*) FROM sys_menu WHERE plugin_id IN ('notice','member') AND deleted_at IS NULL")"
 assert_eq 0 "$MENUS_VISIBLE_CORE" "core hides plugin menu rows"
 assert_eq "$MENUS_TOTAL_FULL" "$(psql_q "SELECT count(*) FROM sys_menu WHERE plugin_id IN ('notice','member')")" "core keeps plugin menu rows"
+psql_q "$GRANT_ROWS_SQL" > /tmp/smoke-grants-core.txt
+if ! diff -u /tmp/smoke-grants-full.txt /tmp/smoke-grants-core.txt; then
+  log "grant rows changed between full and core (expected: none)"
+fi
 assert_eq "$GRANTS_FULL" "$(psql_q "SELECT count(*) FROM sys_role_menu rm JOIN sys_menu m ON m.id = rm.menu_id WHERE m.plugin_id IN ('notice','member')")" "core keeps plugin menu grants"
 assert_eq "$JOB_FULL" "$(psql_q "SELECT cron_expression || '|' || plugin_id || '|' || enabled::text FROM sys_scheduled_job WHERE handler = 'notice.publish_due' AND deleted_at IS NULL")" "core keeps notice job row"
 assert_eq 1 "$(psql_q "SELECT count(*) FROM member_level WHERE code = 'smoke-level'")" "core keeps plugin table data"
