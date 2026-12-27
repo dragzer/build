@@ -88,11 +88,11 @@ jobs:
         run: |
           set -euo pipefail
           base="https://github.com/dragzer/build/releases/download/${BUILD_VERSION}"
-          curl -fsSL "$base/dragzer-build-linux-amd64" -o /tmp/dragzer-build
+          curl -fsSL "$base/dragzer-build-linux-amd64" -o /tmp/dragzer-build-linux-amd64
           curl -fsSL "$base/SHA256SUMS" -o /tmp/SHA256SUMS
           (cd /tmp && grep ' dragzer-build-linux-amd64$' SHA256SUMS | sha256sum -c -)
-          chmod +x /tmp/dragzer-build
-          sudo mv /tmp/dragzer-build /usr/local/bin/dragzer-build
+          chmod +x /tmp/dragzer-build-linux-amd64
+          sudo mv /tmp/dragzer-build-linux-amd64 /usr/local/bin/dragzer-build
           dragzer-build version
 
       - name: Validate plugin against target system
