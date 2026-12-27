@@ -119,7 +119,7 @@ rls_count() {
 assert_eq 1 "$(rls_count 1)" "dragz_app sees own tenant member_level"
 assert_eq 0 "$(rls_count 2)" "dragz_app cannot cross tenant boundary"
 
-GRANT_ROWS_SQL="SELECT rm.role_id || '|' || COALESCE(r.code, '?') || '|' || rm.menu_id || '|' || m.code || '|' || m.type || '|' || m.deleted_at IS NOT NULL FROM sys_role_menu rm JOIN sys_menu m ON m.id = rm.menu_id LEFT JOIN sys_role r ON r.id = rm.role_id WHERE m.plugin_id IN ('notice','member') ORDER BY rm.menu_id, rm.role_id"
+GRANT_ROWS_SQL="SELECT rm.role_id || '|' || COALESCE(r.code, '?') || '|' || rm.menu_id || '|' || m.code || '|' || m.type || '|' || CASE WHEN m.deleted_at IS NULL THEN 'live' ELSE 'deleted' END FROM sys_role_menu rm JOIN sys_menu m ON m.id = rm.menu_id LEFT JOIN sys_role r ON r.id = rm.role_id WHERE m.plugin_id IN ('notice','member') ORDER BY rm.menu_id, rm.role_id"
 psql_q "$GRANT_ROWS_SQL" > /tmp/smoke-grants-full.txt
 
 MENUS_VISIBLE_FULL="$(psql_q "SELECT count(*) FROM sys_menu WHERE plugin_id IN ('notice','member') AND deleted_at IS NULL")"
