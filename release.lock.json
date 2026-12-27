@@ -3,7 +3,7 @@
   "edition": "full",
   "system": {
     "repo": "dragzer/system",
-    "ref": "e591f24b5e22b7f7752b8978410ddc4c6722b5d0"
+    "ref": "206dda537b42e9613b23952ce0c61f939969d97a"
   },
   "plugins": [
     {

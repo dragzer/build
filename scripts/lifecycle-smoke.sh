@@ -119,15 +119,18 @@ rls_count() {
 assert_eq 1 "$(rls_count 1)" "dragz_app sees own tenant member_level"
 assert_eq 0 "$(rls_count 2)" "dragz_app cannot cross tenant boundary"
 
-GRANT_ROWS_SQL="SELECT rm.role_id || '|' || COALESCE(r.code, '?') || '|' || rm.menu_id || '|' || m.code || '|' || m.type || '|' || CASE WHEN m.deleted_at IS NULL THEN 'live' ELSE 'deleted' END FROM sys_role_menu rm JOIN sys_menu m ON m.id = rm.menu_id LEFT JOIN sys_role r ON r.id = rm.role_id WHERE m.plugin_id IN ('notice','member') ORDER BY rm.menu_id, rm.role_id"
-psql_q "$GRANT_ROWS_SQL" > /tmp/smoke-grants-full.txt
-
 MENUS_VISIBLE_FULL="$(psql_q "SELECT count(*) FROM sys_menu WHERE plugin_id IN ('notice','member') AND deleted_at IS NULL")"
 MENUS_TOTAL_FULL="$(psql_q "SELECT count(*) FROM sys_menu WHERE plugin_id IN ('notice','member')")"
 GRANTS_FULL="$(psql_q "SELECT count(*) FROM sys_role_menu rm JOIN sys_menu m ON m.id = rm.menu_id WHERE m.plugin_id IN ('notice','member')")"
+# Super-admin grants must survive an edition switch untouched; tenant_admin
+# grants are re-derived from the plan bound on every boot (and regain hidden
+# plugin pages once the plugin returns because their plan binding survives).
+SUPER_GRANTS_FULL="$(psql_q "SELECT count(*) FROM sys_role_menu rm JOIN sys_menu m ON m.id = rm.menu_id JOIN sys_role r ON r.id = rm.role_id WHERE m.plugin_id IN ('notice','member') AND r.code = 'super_admin'")"
+PLAN_BINDINGS_FULL="$(psql_q "SELECT count(*) FROM sys_plan_menu pm JOIN sys_menu m ON m.id = pm.menu_id WHERE m.plugin_id IN ('notice','member')")"
 JOB_FULL="$(psql_q "SELECT cron_expression || '|' || plugin_id || '|' || enabled::text FROM sys_scheduled_job WHERE handler = 'notice.publish_due' AND deleted_at IS NULL")"
 assert_gt "$MENUS_VISIBLE_FULL" 0 "visible plugin menus (full)"
 assert_ge "$GRANTS_FULL" 1 "plugin menu grants (full)"
+assert_gt "$PLAN_BINDINGS_FULL" 0 "plugin menu plan bindings (full)"
 case "$JOB_FULL" in
   *"|notice|"*) ok "notice job seeded with plugin_id=notice ($JOB_FULL)" ;;
   *) fail "unexpected notice.publish_due row: [$JOB_FULL]" ;;
@@ -152,11 +155,8 @@ assert_eq 404 "$(http_status "$TOKEN" /api/member/levels)" "core hides /api/memb
 MENUS_VISIBLE_CORE="$(psql_q "SELECT count(*) FROM sys_menu WHERE plugin_id IN ('notice','member') AND deleted_at IS NULL")"
 assert_eq 0 "$MENUS_VISIBLE_CORE" "core hides plugin menu rows"
 assert_eq "$MENUS_TOTAL_FULL" "$(psql_q "SELECT count(*) FROM sys_menu WHERE plugin_id IN ('notice','member')")" "core keeps plugin menu rows"
-psql_q "$GRANT_ROWS_SQL" > /tmp/smoke-grants-core.txt
-if ! diff -u /tmp/smoke-grants-full.txt /tmp/smoke-grants-core.txt; then
-  log "grant rows changed between full and core (expected: none)"
-fi
-assert_eq "$GRANTS_FULL" "$(psql_q "SELECT count(*) FROM sys_role_menu rm JOIN sys_menu m ON m.id = rm.menu_id WHERE m.plugin_id IN ('notice','member')")" "core keeps plugin menu grants"
+assert_eq "$SUPER_GRANTS_FULL" "$(psql_q "SELECT count(*) FROM sys_role_menu rm JOIN sys_menu m ON m.id = rm.menu_id JOIN sys_role r ON r.id = rm.role_id WHERE m.plugin_id IN ('notice','member') AND r.code = 'super_admin'")" "core keeps super_admin plugin menu grants"
+assert_eq "$PLAN_BINDINGS_FULL" "$(psql_q "SELECT count(*) FROM sys_plan_menu pm JOIN sys_menu m ON m.id = pm.menu_id WHERE m.plugin_id IN ('notice','member')")" "core keeps plugin menu plan bindings"
 assert_eq "$JOB_FULL" "$(psql_q "SELECT cron_expression || '|' || plugin_id || '|' || enabled::text FROM sys_scheduled_job WHERE handler = 'notice.publish_due' AND deleted_at IS NULL")" "core keeps notice job row"
 assert_eq 1 "$(psql_q "SELECT count(*) FROM member_level WHERE code = 'smoke-level'")" "core keeps plugin table data"
 
@@ -179,6 +179,8 @@ assert_eq 200 "$(http_status "$TOKEN" /api/system/notices)" "full-restored /api/
 assert_eq 200 "$(http_status "$TOKEN" /api/member/levels)" "full-restored /api/member/levels"
 assert_eq "$MENUS_VISIBLE_FULL" "$(psql_q "SELECT count(*) FROM sys_menu WHERE plugin_id IN ('notice','member') AND deleted_at IS NULL")" "full-restored visible plugin menus"
 assert_eq "$GRANTS_FULL" "$(psql_q "SELECT count(*) FROM sys_role_menu rm JOIN sys_menu m ON m.id = rm.menu_id WHERE m.plugin_id IN ('notice','member')")" "full-restored plugin menu grants"
+assert_eq "$SUPER_GRANTS_FULL" "$(psql_q "SELECT count(*) FROM sys_role_menu rm JOIN sys_menu m ON m.id = rm.menu_id JOIN sys_role r ON r.id = rm.role_id WHERE m.plugin_id IN ('notice','member') AND r.code = 'super_admin'")" "full-restored super_admin plugin menu grants"
+assert_eq "$PLAN_BINDINGS_FULL" "$(psql_q "SELECT count(*) FROM sys_plan_menu pm JOIN sys_menu m ON m.id = pm.menu_id WHERE m.plugin_id IN ('notice','member')")" "full-restored plugin menu plan bindings"
 assert_eq "$JOB_FULL" "$(psql_q "SELECT cron_expression || '|' || plugin_id || '|' || enabled::text FROM sys_scheduled_job WHERE handler = 'notice.publish_due' AND deleted_at IS NULL")" "full-restored notice job row"
 assert_eq 1 "$(psql_q "SELECT count(*) FROM member_level WHERE code = 'smoke-level'")" "full-restored plugin table data"
 
