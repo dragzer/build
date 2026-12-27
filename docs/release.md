@@ -13,15 +13,30 @@
    - stages `system` at the locked commit, assembles locked plugins, runs
      `dragzer-build settle`, verifies dependency hashes, runs tests and the
      edition OpenAPI golden check;
-   - builds `admin-api`/`jobs-runner` from one staging tree, builds and pushes
-     images (recording digests), builds the admin SPA;
+   - builds `admin-api`/`jobs-runner` from one staging tree, builds images and
+     records their image refs / digests (`dist/artifacts/images.json`), and
+     builds the admin SPA. Images are pushed only when the repository secrets
+     `REGISTRY_USERNAME` / `REGISTRY_PASSWORD` are configured (and optional
+     variable `REGISTRY_SERVER` overrides `hub.cszqq.top`); otherwise the run
+     warns and keeps the locally built image IDs so the BOM stays honest;
    - runs `bundle/pack.sh` (CLI binaries for linux/amd64, linux/arm64,
      windows/amd64, darwin/arm64 + `deploy-bundle.tar.gz` + `SHA256SUMS`);
-   - runs `bundle/release.sh` to emit `release.json` (BOM), `sbom.spdx.json`
-     and `release-SHA256SUMS`, then publishes the GitHub release. The release
-     carries two checksum files on purpose: `SHA256SUMS` covers the CLI
-     binaries and `deploy-bundle.tar.gz` (downloaded by `plugin-ci.yml`), while
-     `release-SHA256SUMS` covers the BOM/SBOM.
+   - generates `openapi-<edition>.json` from the assembled staging tree and
+     copies the pure-core `openapi-core.json` from the locked `system` checkout;
+   - runs `bundle/release.sh` to emit `release.json` (BOM, including plugin
+     refs, dependency hashes and image list), `sbom.spdx.json` and
+     `release-SHA256SUMS` (covering BOM, SBOM and OpenAPI files), then
+     publishes the GitHub release. The release carries two checksum files on
+     purpose: `SHA256SUMS` covers the CLI binaries and `deploy-bundle.tar.gz`
+     (downloaded by `plugin-ci.yml`), while `release-SHA256SUMS` covers the
+     BOM/SBOM/OpenAPI artifacts.
+
+After tagging a release, bump the plugin repositories' reusable workflow to the
+new tag (`uses: dragzer/build/.github/workflows/plugin-ci.yml@vX.Y.Z` plus
+`build_version: vX.Y.Z`) and their `deploy/run.sh` default `DRAGZ_BUILD_REF`.
+The next `Integration` run's `Upgrade` job uses the previous release tag's
+`release.lock.json` (`workflow_dispatch` input `previous_release`, default
+`v0.1.3`) to prove in-place database upgrades.
 
 The lock file is a build **input**: release builds never rewrite it. Golden
 OpenAPI files are updated only via reviewed pull requests (see

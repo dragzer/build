@@ -161,27 +161,64 @@ jobs:
           set -euo pipefail
           export WORKSPACE_DIR="$GITHUB_WORKSPACE/staging" VERSION="${{ needs.verify.outputs.version }}"
           bash targets/admin-web/build.sh
+          login_ok=0
           if [ -n "$REGISTRY_USER" ] && [ -n "$REGISTRY_PASS" ]; then
             echo "$REGISTRY_PASS" | docker login "$REGISTRY" -u "$REGISTRY_USER" --password-stdin
+            login_ok=1
+          else
+            echo "::warning::registry credentials are not configured; images are built but not pushed"
           fi
           mkdir -p dist/artifacts
+          : > dist/artifacts/images.txt
           for target in admin-api jobs-runner admin-web; do
             case "$target" in
               admin-api) dockerfile="targets/backend/admin-api/Dockerfile" ;;
               jobs-runner) dockerfile="targets/backend/jobs-runner/Dockerfile" ;;
               admin-web) dockerfile="targets/admin-web/Dockerfile" ;;
             esac
-            image="$REGISTRY/dragz/$target:${{ needs.verify.outputs.version }}"
+            image="$REGISTRY/dragz/$target:$VERSION"
             docker build -f "$dockerfile" --build-arg VERSION="$VERSION" -t "$image" "$WORKSPACE_DIR"
-            digest=$(docker push "$image" | tee /dev/stderr | tail -n1 || true)
-            echo "$target $image" >> dist/artifacts/images.txt
+            pushed=false
+            digest=$(docker inspect --format='{{.Id}}' "$image")
+            if [ "$login_ok" = "1" ]; then
+              docker push "$image" >/dev/null
+              pushed=true
+              digest=$(docker inspect --format='{{range .RepoDigests}}{{println .}}{{end}}' "$image" | head -n1 | cut -d@ -f2)
+              if [ -z "$digest" ]; then
+                echo "::error::failed to read registry digest for $image"
+                exit 1
+              fi
+            fi
+            echo "$target|$image|$digest|$pushed" >> dist/artifacts/images.txt
           done
+          python3 - <<'PY' > dist/artifacts/images.json
+          import json, sys
+          rows = []
+          for line in open("dist/artifacts/images.txt", encoding="utf-8"):
+              line = line.strip()
+              if not line:
+                  continue
+              target, image, digest, pushed = line.split("|")
+              rows.append({"target": target, "image": image, "digest": digest, "pushed": pushed == "true"})
+          json.dump({"images": rows}, sys.stdout, indent=2)
+          print()
+          PY
+          cat dist/artifacts/images.json
 
       - name: Pack CLI and deploy bundle
         run: |
           set -euo pipefail
           export WORKSPACE_DIR="$GITHUB_WORKSPACE/staging" VERSION="${{ needs.verify.outputs.version }}"
           bash bundle/pack.sh -o dist/bundle
+
+      - name: Generate edition OpenAPI artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p dist/release
+          edition="${{ needs.verify.outputs.edition }}"
+          (cd staging/backend && go run ./cmd/gen-api -edition "$edition" -out "$GITHUB_WORKSPACE/dist/release/openapi-$edition.json")
+          cp system/backend/api/openapi/openapi.json dist/release/openapi-core.json
+          ls -l dist/release/openapi-*.json
 
       - name: Release BOM and SBOM
         run: |
@@ -192,6 +229,7 @@ jobs:
             -s "${{ needs.verify.outputs.system_ref }}" \
             -l "${{ inputs.lock || 'release.lock.json' }}" \
             -a dist/artifacts \
+            -i dist/artifacts/images.json \
             -o dist/release
 
       - name: Publish GitHub release
@@ -205,3 +243,4 @@ jobs:
             dist/release/release.json
             dist/release/sbom.spdx.json
             dist/release/release-SHA256SUMS
+            dist/release/openapi-*.json

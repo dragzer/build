@@ -15,6 +15,11 @@ on:
         description: optional override ref for a single plugin id (id=ref)
         required: false
         type: string
+      previous_release:
+        description: previous build release tag whose release.lock.json provides the old system commit for upgrade smoke
+        required: false
+        default: v0.1.3
+        type: string
 
 permissions:
   contents: read
@@ -107,6 +112,11 @@ jobs:
           go vet ./...
           go test -race ./...
 
+      - name: Tenant isolation (real PostgreSQL)
+        run: |
+          set -euo pipefail
+          bash backend/scripts/verify-rls.sh
+
       - name: OpenAPI golden check
         run: |
           set -euo pipefail
@@ -155,3 +165,94 @@ jobs:
           fi
           curl -fsS http://127.0.0.1:25280/api/ready
           bash build/deploy/scripts/down.sh
+
+  lifecycle:
+    name: Lifecycle (full -> core -> full, plugin RLS)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout build
+        uses: actions/checkout@v4
+        with:
+          path: build
+
+      - name: Checkout system
+        uses: actions/checkout@v4
+        with:
+          repository: dragzer/system
+          ref: ${{ inputs.system_ref || 'main' }}
+          path: system
+          token: ${{ github.token }}
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: system/backend/go.mod
+          cache-dependency-path: system/backend/go.sum
+
+      - name: Build CLI from this checkout
+        working-directory: build
+        run: go build -o /usr/local/bin/dragzer-build ./cmd/dragzer-build
+
+      - name: Run full -> core -> full smoke on one database
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export BUILD_DIR="$PWD/build" SYSTEM_DIR="$PWD/system" DRAGZER_BUILD=/usr/local/bin/dragzer-build
+          bash build/scripts/lifecycle-smoke.sh
+
+  upgrade:
+    name: Upgrade (previous release DB -> current)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout build
+        uses: actions/checkout@v4
+        with:
+          path: build
+
+      - name: Checkout system
+        uses: actions/checkout@v4
+        with:
+          repository: dragzer/system
+          ref: ${{ inputs.system_ref || 'main' }}
+          path: system
+          token: ${{ github.token }}
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: system/backend/go.mod
+          cache-dependency-path: system/backend/go.sum
+
+      - name: Resolve previous release system ref
+        id: prev
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS_RELEASE: ${{ inputs.previous_release || 'v0.1.3' }}
+        run: |
+          set -euo pipefail
+          ref=$(gh api "repos/dragzer/build/contents/release.lock.json?ref=${PREVIOUS_RELEASE}" \
+            -H "Accept: application/vnd.github.raw" \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["system"]["ref"])')
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "previous release ${PREVIOUS_RELEASE} system=$ref"
+
+      - name: Checkout previous system
+        uses: actions/checkout@v4
+        with:
+          repository: dragzer/system
+          ref: ${{ steps.prev.outputs.ref }}
+          path: old-system
+          token: ${{ github.token }}
+
+      - name: Build CLI from this checkout
+        working-directory: build
+        run: go build -o /usr/local/bin/dragzer-build ./cmd/dragzer-build
+
+      - name: Run previous-release database upgrade smoke
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export BUILD_DIR="$PWD/build" SYSTEM_DIR="$PWD/system" OLD_SYSTEM_DIR="$PWD/old-system" DRAGZER_BUILD=/usr/local/bin/dragzer-build
+          bash build/scripts/upgrade-smoke.sh
