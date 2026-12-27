@@ -1,0 +1,143 @@
+name: Plugin CI (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      plugin_id:
+        description: Plugin id declared in manifest.json
+        required: true
+        type: string
+      plugin_path:
+        description: Checkout path of the plugin repository
+        required: false
+        type: string
+        default: plugin
+      system_ref:
+        description: dragzer/system ref to test against
+        required: false
+        type: string
+        default: main
+      build_version:
+        description: dragzer/build release tag providing the verified CLI binary
+        required: false
+        type: string
+        default: v0.1.0
+    secrets:
+      github_token:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  plugin:
+    name: Plugin ${{ inputs.plugin_id }}
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: dragz
+          POSTGRES_PASSWORD: dragz
+          POSTGRES_DB: dragz_verify
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dragz -d dragz_verify"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PLUGIN_PATH: ${{ inputs.plugin_path }}
+      PLUGIN_ID: ${{ inputs.plugin_id }}
+      BUILD_VERSION: ${{ inputs.build_version }}
+      DRAGZ_VERIFY_DSN: postgres://dragz:dragz@127.0.0.1:5432/dragz_verify?sslmode=disable
+      GH_TOKEN: ${{ secrets.github_token || github.token }}
+    steps:
+      - name: Checkout plugin
+        uses: actions/checkout@v4
+        with:
+          path: ${{ inputs.plugin_path }}
+
+      - name: Checkout system
+        uses: actions/checkout@v4
+        with:
+          repository: dragzer/system
+          ref: ${{ inputs.system_ref }}
+          path: system
+          token: ${{ secrets.github_token || github.token }}
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: system/backend/go.mod
+          cache-dependency-path: system/backend/go.sum
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download verified dragzer-build CLI
+        run: |
+          set -euo pipefail
+          base="https://github.com/dragzer/build/releases/download/${BUILD_VERSION}"
+          curl -fsSL "$base/dragzer-build-linux-amd64" -o /tmp/dragzer-build
+          curl -fsSL "$base/SHA256SUMS" -o /tmp/SHA256SUMS
+          (cd /tmp && grep ' dragzer-build-linux-amd64$' SHA256SUMS | sha256sum -c -)
+          chmod +x /tmp/dragzer-build
+          sudo mv /tmp/dragzer-build /usr/local/bin/dragzer-build
+          dragzer-build version
+
+      - name: Validate plugin against target system
+        run: dragzer-build validate -dir "$PLUGIN_PATH" -system system
+
+      - name: sqlc generate zero diff (plugin-owned schema)
+        if: ${{ hashFiles(format('{0}/backend/sqlc.yaml', inputs.plugin_path)) != '' }}
+        working-directory: ${{ inputs.plugin_path }}
+        run: |
+          set -euo pipefail
+          go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.28.0
+          "$(go env GOPATH)/bin/sqlc" generate
+          if [ -n "$(git status --porcelain -- backend/sqlc backend/queries)" ]; then
+            git status --short -- backend/sqlc backend/queries
+            echo "::error::sqlc generate produced a diff; commit the generated code"
+            exit 1
+          fi
+
+      - name: Assemble staging tree (with plugin tests)
+        run: |
+          set -euo pipefail
+          dragzer-build assemble \
+            -workspace staging -system system -system-ref "${{ inputs.system_ref }}" \
+            -dir "$PLUGIN_PATH" -include-tests -force
+          grep -q "$PLUGIN_ID" staging/.dragz-assemble-manifest.json
+
+      - name: Import boundary check
+        working-directory: staging/backend
+        run: bash scripts/check-imports.sh
+
+      - name: Build, vet and test plugin packages
+        working-directory: staging/backend
+        run: |
+          set -euo pipefail
+          go build ./...
+          go vet ./...
+          go test -race ./plugins/${PLUGIN_ID}/...
+
+      - name: Frontend typecheck and plugin tests
+        working-directory: staging/frontend/admin
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile
+          pnpm run typecheck
+          pnpm exec vitest run src/pages src/plugins
+
+      - name: Check deploy/run.sh syntax
+        if: ${{ hashFiles(format('{0}/deploy/run.sh', inputs.plugin_path)) != '' }}
+        run: bash -n "$PLUGIN_PATH/deploy/run.sh"

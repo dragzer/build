@@ -1,0 +1,12 @@
+# full edition: system + notice + member.
+edition: full
+system:
+  repo: dragzer/system
+  ref: main
+plugins:
+  - id: notice
+    repo: dragzer/notice
+    ref: main
+  - id: member
+    repo: dragzer/member
+    ref: main

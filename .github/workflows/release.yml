@@ -1,0 +1,178 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      edition:
+        description: Edition to release
+        required: true
+        default: full
+        type: string
+      lock:
+        description: release.lock.json path in this repository
+        required: true
+        default: release.lock.json
+        type: string
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  verify:
+    name: Verify lock and build tree
+    runs-on: ubuntu-latest
+    outputs:
+      edition: ${{ steps.meta.outputs.edition }}
+      version: ${{ steps.meta.outputs.version }}
+      system_ref: ${{ steps.meta.outputs.system_ref }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - id: meta
+        run: |
+          set -euo pipefail
+          edition="${{ inputs.edition || 'full' }}"
+          version="${GITHUB_REF_NAME#v}"
+          echo "edition=$edition" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          lock="${{ inputs.lock || 'release.lock.json' }}"
+          test -f "$lock"
+          echo "system_ref=$(python3 -c "import json;print(json.load(open('$lock'))['system']['ref'])")" >> "$GITHUB_OUTPUT"
+
+      - name: Build CLI
+        run: go build -o /usr/local/bin/dragzer-build ./cmd/dragzer-build
+
+      - name: Checkout system at locked commit
+        uses: actions/checkout@v4
+        with:
+          repository: dragzer/system
+          ref: ${{ steps.meta.outputs.system_ref }}
+          path: system
+          token: ${{ github.token }}
+
+      - name: Verify lock refs and edition
+        run: |
+          set -euo pipefail
+          lock="${{ inputs.lock || 'release.lock.json' }}"
+          dragzer-build doctor -system system -edition "editions/${{ steps.meta.outputs.edition }}.yaml" -lock "$lock"
+
+      - name: Assemble locked plugins
+        run: |
+          set -euo pipefail
+          lock="${{ inputs.lock || 'release.lock.json' }}"
+          dragzer-build staging -system system -workspace "$GITHUB_WORKSPACE/staging" -force
+          python3 -c "import json; [print(p['repo'], p['ref'], p.get('subdir','')) for p in json.load(open('$lock'))['plugins']]" | while read -r repo ref subdir; do
+            args=(-workspace "$GITHUB_WORKSPACE/staging" -repo "$repo" -ref "$ref" -force -require-pinned)
+            [ -n "$subdir" ] && args+=(-subdir "$subdir")
+            dragzer-build assemble "${args[@]}"
+          done
+          dragzer-build doctor -system system -lock "$lock" -workspace "$GITHUB_WORKSPACE/staging"
+
+      - name: Test assembled tree
+        working-directory: staging/backend
+        run: |
+          set -euo pipefail
+          go build ./...
+          go test ./...
+          go run ./cmd/gen-api -edition "${{ steps.meta.outputs.edition }}" -golden-dir "$GITHUB_WORKSPACE/golden/openapi"
+
+  build-and-publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Checkout system at locked commit
+        uses: actions/checkout@v4
+        with:
+          repository: dragzer/system
+          ref: ${{ needs.verify.outputs.system_ref }}
+          path: system
+          token: ${{ github.token }}
+
+      - name: Build CLI and staging
+        run: |
+          set -euo pipefail
+          go build -o /usr/local/bin/dragzer-build ./cmd/dragzer-build
+          lock="${{ inputs.lock || 'release.lock.json' }}"
+          dragzer-build staging -system system -workspace "$GITHUB_WORKSPACE/staging" -force
+          python3 -c "import json; [print(p['repo'], p['ref'], p.get('subdir','')) for p in json.load(open('$lock'))['plugins']]" | while read -r repo ref subdir; do
+            args=(-workspace "$GITHUB_WORKSPACE/staging" -repo "$repo" -ref "$ref" -force -require-pinned)
+            [ -n "$subdir" ] && args+=(-subdir "$subdir")
+            dragzer-build assemble "${args[@]}"
+          done
+
+      - name: Build binaries
+        run: |
+          set -euo pipefail
+          export WORKSPACE_DIR="$GITHUB_WORKSPACE/staging" VERSION="${{ needs.verify.outputs.version }}"
+          bash targets/backend/admin-api/build.sh dist/artifacts
+          bash targets/backend/jobs-runner/build.sh dist/artifacts
+
+      - name: Build images and record digests
+        env:
+          REGISTRY: ${{ vars.REGISTRY_SERVER || 'hub.cszqq.top' }}
+          REGISTRY_USER: ${{ secrets.REGISTRY_USERNAME }}
+          REGISTRY_PASS: ${{ secrets.REGISTRY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          export WORKSPACE_DIR="$GITHUB_WORKSPACE/staging" VERSION="${{ needs.verify.outputs.version }}"
+          bash targets/admin-web/build.sh
+          if [ -n "$REGISTRY_USER" ] && [ -n "$REGISTRY_PASS" ]; then
+            echo "$REGISTRY_PASS" | docker login "$REGISTRY" -u "$REGISTRY_USER" --password-stdin
+          fi
+          mkdir -p dist/artifacts
+          for target in admin-api jobs-runner admin-web; do
+            case "$target" in
+              admin-api) dockerfile="targets/backend/admin-api/Dockerfile" ;;
+              jobs-runner) dockerfile="targets/backend/jobs-runner/Dockerfile" ;;
+              admin-web) dockerfile="targets/admin-web/Dockerfile" ;;
+            esac
+            image="$REGISTRY/dragz/$target:${{ needs.verify.outputs.version }}"
+            docker build -f "$dockerfile" --build-arg VERSION="$VERSION" -t "$image" "$WORKSPACE_DIR"
+            digest=$(docker push "$image" | tee /dev/stderr | tail -n1 || true)
+            echo "$target $image" >> dist/artifacts/images.txt
+          done
+
+      - name: Pack CLI and deploy bundle
+        run: |
+          set -euo pipefail
+          export WORKSPACE_DIR="$GITHUB_WORKSPACE/staging" VERSION="${{ needs.verify.outputs.version }}"
+          bash bundle/pack.sh -o dist/bundle
+
+      - name: Release BOM and SBOM
+        run: |
+          set -euo pipefail
+          bash bundle/release.sh \
+            -v "${{ needs.verify.outputs.version }}" \
+            -e "${{ needs.verify.outputs.edition }}" \
+            -s "${{ needs.verify.outputs.system_ref }}" \
+            -l "${{ inputs.lock || 'release.lock.json' }}" \
+            -a dist/artifacts \
+            -o dist/release
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: |
+            dist/bundle/deploy-bundle.tar.gz
+            dist/bundle/SHA256SUMS
+            dist/bundle/bin/dragzer-build-*
+            dist/release/release.json
+            dist/release/sbom.spdx.json
+            dist/release/SHA256SUMS

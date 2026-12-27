@@ -1,0 +1,11 @@
+# PostgreSQL with the core migrations and role bootstrap SQL baked in.
+# Build context: assembled staging root.
+FROM postgres:16-alpine
+
+# Core migrations (001 baseline + later NNN files) run in lexical order by
+# initdb as the bootstrap superuser. Plugin migrations are applied by admin-api
+# at startup as dragz_migrate.
+COPY backend/migrations/*.sql /docker-entrypoint-initdb.d/
+
+# Three runtime identities + ownership/grants; copied as 999_ so it runs last.
+COPY deploy/db/postgres-init.sql /docker-entrypoint-initdb.d/999_roles.sql

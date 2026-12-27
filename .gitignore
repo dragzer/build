@@ -1,0 +1,9 @@
+/bin/
+/dist/
+/staging/
+/workspace/
+.build-assets/
+*.zip
+*.log
+.DS_Store
+node_modules/

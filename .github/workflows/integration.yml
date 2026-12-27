@@ -1,0 +1,141 @@
+name: Integration (editions x targets)
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      system_ref:
+        description: system commit/ref to test (defaults to edition ref)
+        required: false
+        type: string
+      plugin_ref:
+        description: optional override ref for a single plugin id (id=ref)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  edition:
+    name: Edition ${{ matrix.edition }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [core, standard, full]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: dragz
+          POSTGRES_PASSWORD: dragz
+          POSTGRES_DB: dragz_verify
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dragz -d dragz_verify"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DRAGZ_VERIFY_DSN: postgres://dragz:dragz@127.0.0.1:5432/dragz_verify?sslmode=disable
+      GH_TOKEN: ${{ github.token }}
+      WORKSPACE_DIR: ${{ github.workspace }}/staging
+      BUILD_DIR: ${{ github.workspace }}/build
+    steps:
+      - name: Checkout build
+        uses: actions/checkout@v4
+        with:
+          path: build
+
+      - name: Checkout system
+        uses: actions/checkout@v4
+        with:
+          repository: dragzer/system
+          ref: ${{ inputs.system_ref || 'main' }}
+          path: system
+          token: ${{ github.token }}
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: system/backend/go.mod
+          cache-dependency-path: system/backend/go.sum
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build CLI from this checkout
+        working-directory: build
+        run: go build -o /usr/local/bin/dragzer-build ./cmd/dragzer-build
+
+      - name: Assemble edition
+        run: |
+          set -euo pipefail
+          dragzer-build staging -system system -workspace "$WORKSPACE_DIR" -force
+          plugins=$(python3 -c "import yaml,sys; d=yaml.safe_load(open('build/editions/${{ matrix.edition }}.yaml')); print(' '.join(p['id'] for p in (d.get('plugins') or [])))")
+          for id in $plugins; do
+            repo=$(python3 -c "import yaml; d=yaml.safe_load(open('build/editions/${{ matrix.edition }}.yaml')); print([p['repo'] for p in d['plugins'] if p['id']=='$id'][0])")
+            ref=$(python3 -c "import yaml; d=yaml.safe_load(open('build/editions/${{ matrix.edition }}.yaml')); print([p['ref'] for p in d['plugins'] if p['id']=='$id'][0])")
+            dragzer-build assemble -workspace "$WORKSPACE_DIR" -repo "$repo" -ref "$ref" -include-tests -force
+          done
+          cat "$WORKSPACE_DIR/.dragz-assemble-manifest.json"
+
+      - name: Backend checks and tests
+        working-directory: staging/backend
+        run: |
+          set -euo pipefail
+          bash scripts/check-imports.sh
+          bash scripts/check-migrations.sh
+          bash scripts/check_fail_i18n.sh
+          go build ./...
+          go vet ./...
+          go test -race ./...
+
+      - name: OpenAPI golden check
+        run: |
+          set -euo pipefail
+          (cd "$WORKSPACE_DIR/backend" && go run ./cmd/gen-api \
+            -edition ${{ matrix.edition }} \
+            -golden-dir "$BUILD_DIR/golden/openapi")
+
+      - name: Frontend install, typecheck and tests
+        working-directory: staging/frontend/admin
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile
+          pnpm run typecheck
+          pnpm exec vitest run
+          pnpm build
+
+      - name: Build target images (staging context)
+        run: |
+          set -euo pipefail
+          mkdir -p "$WORKSPACE_DIR/.build-assets/admin-web"
+          cp "$BUILD_DIR/targets/admin-web/nginx.admin.prod.conf" "$WORKSPACE_DIR/.build-assets/admin-web/"
+          docker build -f "$BUILD_DIR/targets/postgres/Dockerfile.postgres" -t dragz-postgres:ci "$WORKSPACE_DIR"
+          docker build -f "$BUILD_DIR/targets/backend/admin-api/Dockerfile" -t dragz-admin-api:ci "$WORKSPACE_DIR"
+          docker build -f "$BUILD_DIR/targets/backend/jobs-runner/Dockerfile" -t dragz-jobs-runner:ci "$WORKSPACE_DIR"
+          docker build -f "$BUILD_DIR/targets/admin-web/Dockerfile" -t dragz-admin-web:ci "$WORKSPACE_DIR"
+
+      - name: Compose smoke (ready probe)
+        run: |
+          set -euo pipefail
+          bash build/deploy/scripts/up.sh --no-web --no-build
+          curl -fsS http://127.0.0.1:5280/api/ready
+          bash build/deploy/scripts/down.sh

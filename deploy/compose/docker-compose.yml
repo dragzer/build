@@ -1,0 +1,73 @@
+# Full local stack built from an assembled staging root.
+#   WORKSPACE_DIR=/path/to/staging bash deploy/scripts/up.sh
+# All business images use the staging root as build context; Dockerfiles live
+# in the build repository (targets/...).
+name: dragz
+
+services:
+  postgres:
+    build:
+      context: ${WORKSPACE_DIR:?set WORKSPACE_DIR to the assembled staging root}
+      dockerfile: ${BUILD_DIR:?set BUILD_DIR to the dragzer-build checkout}/targets/postgres/Dockerfile.postgres
+    image: dragz-postgres:local
+    environment:
+      POSTGRES_DB: dragz_admin
+      POSTGRES_USER: dragz_admin
+      POSTGRES_PASSWORD: dragz_admin
+      TZ: Asia/Taipei
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dragz_admin -d dragz_admin"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: redis:7.4-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  admin-api:
+    build:
+      context: ${WORKSPACE_DIR:?set WORKSPACE_DIR to the assembled staging root}
+      dockerfile: ${BUILD_DIR:?set BUILD_DIR to the dragzer-build checkout}/targets/backend/admin-api/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "5280:5280"
+    volumes:
+      - upload-data:/app/data/uploads
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:5280/api/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  jobs-runner:
+    build:
+      context: ${WORKSPACE_DIR:?set WORKSPACE_DIR to the assembled staging root}
+      dockerfile: ${BUILD_DIR:?set BUILD_DIR to the dragzer-build checkout}/targets/backend/jobs-runner/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  redis-data:
+  upload-data:
