@@ -63,5 +63,7 @@ doc = {"spdxVersion": "SPDX-2.3", "dataLicense": "CC0-1.0", "SPDXID": "SPDXRef-D
 json.dump(doc, sys.stdout, indent=2)
 print()
 PY
-(cd "$OUT_DIR" && sha256sum release.json sbom.spdx.json > SHA256SUMS)
-echo "release: wrote $OUT_DIR/release.json, sbom.spdx.json, SHA256SUMS"
+# Named differently from bundle/pack.sh's SHA256SUMS (which checks the CLI
+# binaries and deploy bundle) so both can be uploaded to one GitHub release.
+(cd "$OUT_DIR" && sha256sum release.json sbom.spdx.json > release-SHA256SUMS)
+echo "release: wrote $OUT_DIR/release.json, sbom.spdx.json, release-SHA256SUMS"

@@ -18,7 +18,10 @@
    - runs `bundle/pack.sh` (CLI binaries for linux/amd64, linux/arm64,
      windows/amd64, darwin/arm64 + `deploy-bundle.tar.gz` + `SHA256SUMS`);
    - runs `bundle/release.sh` to emit `release.json` (BOM), `sbom.spdx.json`
-     and their checksums, then publishes the GitHub release.
+     and `release-SHA256SUMS`, then publishes the GitHub release. The release
+     carries two checksum files on purpose: `SHA256SUMS` covers the CLI
+     binaries and `deploy-bundle.tar.gz` (downloaded by `plugin-ci.yml`), while
+     `release-SHA256SUMS` covers the BOM/SBOM.
 
 The lock file is a build **input**: release builds never rewrite it. Golden
 OpenAPI files are updated only via reviewed pull requests (see

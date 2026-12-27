@@ -204,4 +204,4 @@ jobs:
             dist/bundle/bin/dragzer-build-*
             dist/release/release.json
             dist/release/sbom.spdx.json
-            dist/release/SHA256SUMS
+            dist/release/release-SHA256SUMS
