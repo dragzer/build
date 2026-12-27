@@ -3,13 +3,13 @@
   "edition": "full",
   "system": {
     "repo": "dragzer/system",
-    "ref": "4236f6bfe92c0e324025ea7a6ad7fa452877c775"
+    "ref": "671c6add20ad92228562c0ddeced782ec0ffbaf2"
   },
   "plugins": [
     {
       "id": "member",
       "repo": "dragzer/member",
-      "ref": "7ac99a2f07ba391b71f03fae54b74de42777d75a",
+      "ref": "f72ae1c833f64c59150e4649e482b1d9d64aa8b3",
       "version": "0.1.0",
       "manifestSha256": "249b85ab81be707c02cfac00ddde118829adeffb8929830e9afae1aba186762d",
       "dependsOn": [
@@ -19,7 +19,7 @@
     {
       "id": "notice",
       "repo": "dragzer/notice",
-      "ref": "2d327db5f5a4d05646109b660589447fd749a58d",
+      "ref": "e5823e795c49fcc5190834abb81bdcd82e17ab76",
       "version": "0.1.0",
       "manifestSha256": "a9e4e58205e36323d29abf4d99d509ef52c0265e773e05886c077d4ea880c032",
       "dependsOn": [
@@ -34,6 +34,6 @@
   },
   "build": {
     "version": "1.0.0",
-    "commit": "5ee691e994d1126a68b9546440c2f7590cb27699"
+    "commit": "543a9feac2e48887b6f396b918af27348eefbdb1"
   }
 }
