@@ -136,6 +136,9 @@ jobs:
       - name: Compose smoke (ready probe)
         run: |
           set -euo pipefail
+          # The job-level postgres service owns 5432 (and Postgres may also be
+          # running on the runner), so remap every published compose port.
+          export DRAGZ_EXTRA_COMPOSE="$PWD/build/deploy/compose/ports.override.example.yml"
           bash build/deploy/scripts/up.sh --no-web --no-build
-          curl -fsS http://127.0.0.1:5280/api/ready
+          curl -fsS http://127.0.0.1:25280/api/ready
           bash build/deploy/scripts/down.sh
