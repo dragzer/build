@@ -403,14 +403,10 @@ func BuildLock(ctx context.Context, opts BuildLockOptions) (LockFile, error) {
 	}
 	sort.Slice(lock.Plugins, func(i, j int) bool { return lock.Plugins[i].ID < lock.Plugins[j].ID })
 
-	// Settle Go and pnpm lockfiles in the staging tree.
-	if out, err := depRunner(ctx, filepath.Join(staging, "backend"), "go", "mod", "tidy"); err != nil {
-		return LockFile{}, fmt.Errorf("go mod tidy: %w%s", err, formatCommandOutput(out))
-	}
-	if _, err := os.Stat(filepath.Join(staging, "frontend", "admin", "package.json")); err == nil {
-		if out, err := depRunner(ctx, filepath.Join(staging, "frontend", "admin"), "pnpm", "install", "--lockfile-only"); err != nil {
-			return LockFile{}, fmt.Errorf("pnpm install --lockfile-only: %w%s", err, formatCommandOutput(out))
-		}
+	// Settle Go and pnpm lockfiles in the staging tree. Release builds run
+	// the same step through `dragzer-build settle` before verifying the hashes.
+	if err := SettleDeps(ctx, staging); err != nil {
+		return LockFile{}, err
 	}
 	if lock.Deps.GoModSHA256, err = FileSHA256(filepath.Join(staging, "backend", "go.mod")); err != nil {
 		return LockFile{}, err
@@ -424,6 +420,28 @@ func BuildLock(ctx context.Context, opts BuildLockOptions) (LockFile, error) {
 	lock.Build.Commit = opts.BuildCommit
 	lock.Build.Version = EngineVersion
 	return lock, nil
+}
+
+// SettleDeps merges and normalises the dependency lockfiles of an assembled
+// staging tree: `go mod tidy` in backend/ and `pnpm install --lockfile-only`
+// in frontend/admin/. `dragzer-build lock` uses it before recording the
+// dependency hashes, and release builds run it again before doctor verifies
+// those hashes, so lock generation and release verification share one path.
+func SettleDeps(ctx context.Context, workspace string) error {
+	backend := filepath.Join(workspace, "backend")
+	if _, err := os.Stat(filepath.Join(backend, "go.mod")); err != nil {
+		return fmt.Errorf("settle: %s is not an assembled workspace: %w", workspace, err)
+	}
+	if out, err := depRunner(ctx, backend, "go", "mod", "tidy"); err != nil {
+		return fmt.Errorf("go mod tidy: %w%s", err, formatCommandOutput(out))
+	}
+	admin := filepath.Join(workspace, "frontend", "admin")
+	if _, err := os.Stat(filepath.Join(admin, "package.json")); err == nil {
+		if out, err := depRunner(ctx, admin, "pnpm", "install", "--lockfile-only"); err != nil {
+			return fmt.Errorf("pnpm install --lockfile-only: %w%s", err, formatCommandOutput(out))
+		}
+	}
+	return nil
 }
 
 func resolveLocalOrRemote(dir, repo, ref string) (string, error) {

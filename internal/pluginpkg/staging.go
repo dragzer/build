@@ -3,6 +3,7 @@ package pluginpkg
 import (
 	"archive/tar"
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -54,9 +55,24 @@ func CreateStaging(opts StagingOptions) error {
 		return err
 	}
 	if strings.TrimSpace(opts.Ref) != "" {
-		return exportGitArchive(opts.SystemDir, opts.Ref, dest)
+		if err := exportGitArchive(opts.SystemDir, opts.Ref, dest); err != nil {
+			return err
+		}
+	} else if err := copyTreeClean(opts.SystemDir, dest); err != nil {
+		return err
 	}
-	return copyTreeClean(opts.SystemDir, dest)
+	return initStagingManifest(dest)
+}
+
+// initStagingManifest seeds an empty staging manifest so every staged tree,
+// including plugin-less editions such as core, has a manifest to inspect.
+func initStagingManifest(dest string) error {
+	sm := StagingManifest{SchemaVersion: 1, Plugins: []StagingPlugin{}}
+	data, err := json.MarshalIndent(sm, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dest, StagingManifestFile), append(data, '\n'), 0o644)
 }
 
 func exportGitArchive(systemDir, ref, dest string) error {

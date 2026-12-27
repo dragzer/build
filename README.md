@@ -10,7 +10,7 @@ to a system checkout through files (`backend/contracts/*.json`,
 
 ```
 cmd/dragzer-build/      CLI: staging / assemble / validate / pack / new-plugin /
-                        doctor / version-check / lock / gen-openapi
+                        doctor / version-check / lock / settle / gen-openapi
 internal/pluginpkg/     pure file-operation implementation + tests
 schemas/                cached copy of system/backend/contracts/*.json
 editions/               core.yaml / standard.yaml / full.yaml plugin sets
@@ -43,6 +43,9 @@ dragzer-build doctor -system ../system -edition editions/full.yaml -lock release
 
 # Resolve refs to commit SHAs and write release.lock.json (independent pre-resolution)
 dragzer-build lock -edition editions/full.yaml -system-dir ../system -out release.lock.json -update
+
+# Normalise go.mod/go.sum/pnpm-lock.yaml of an assembled workspace (also run by release CI)
+dragzer-build settle -workspace /tmp/staging
 
 # Compare generated OpenAPI with the golden file
 dragzer-build gen-openapi -workspace /tmp/staging -edition full -golden-dir golden/openapi

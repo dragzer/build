@@ -4,11 +4,15 @@
    records commit SHAs).
 2. Run `dragzer-build lock -edition editions/<edition>.yaml -system-dir <system>
    -out release.lock.json -update` and commit `release.lock.json` with the tag.
-3. Push a `v*` tag (or run the Release workflow manually with an edition/lock).
+3. Commit `release.lock.json` and push a `v*` tag. The Release workflow can
+   also be dispatched manually against an already-pushed `v*` tag
+   (`tag`, `edition`, `lock` inputs); checkout, version and the GitHub release
+   all use that tag rather than the branch the dispatch ran from.
 4. `release.yml`:
    - verifies every lock ref is a full commit SHA and matches the edition;
-   - stages `system` at the locked commit, assembles locked plugins, verifies
-     dependency hashes, runs tests and the edition OpenAPI golden check;
+   - stages `system` at the locked commit, assembles locked plugins, runs
+     `dragzer-build settle`, verifies dependency hashes, runs tests and the
+     edition OpenAPI golden check;
    - builds `admin-api`/`jobs-runner` from one staging tree, builds and pushes
      images (recording digests), builds the admin SPA;
    - runs `bundle/pack.sh` (CLI binaries for linux/amd64, linux/arm64,

@@ -6,6 +6,10 @@ on:
       - 'v*'
   workflow_dispatch:
     inputs:
+      tag:
+        description: Existing v* tag to release (must already be pushed)
+        required: true
+        type: string
       edition:
         description: Edition to release
         required: true
@@ -21,6 +25,10 @@ permissions:
   contents: write
   packages: write
 
+env:
+  GH_TOKEN: ${{ github.token }}
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+
 jobs:
   verify:
     name: Verify lock and build tree
@@ -31,6 +39,8 @@ jobs:
       system_ref: ${{ steps.meta.outputs.system_ref }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
 
       - uses: actions/setup-go@v5
         with:
@@ -41,7 +51,7 @@ jobs:
         run: |
           set -euo pipefail
           edition="${{ inputs.edition || 'full' }}"
-          version="${GITHUB_REF_NAME#v}"
+          version="${RELEASE_TAG#v}"
           echo "edition=$edition" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           lock="${{ inputs.lock || 'release.lock.json' }}"
@@ -75,6 +85,7 @@ jobs:
             [ -n "$subdir" ] && args+=(-subdir "$subdir")
             dragzer-build assemble "${args[@]}"
           done
+          dragzer-build settle -workspace "$GITHUB_WORKSPACE/staging"
           dragzer-build doctor -system system -lock "$lock" -workspace "$GITHUB_WORKSPACE/staging"
 
       - name: Test assembled tree
@@ -90,6 +101,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
 
       - uses: actions/setup-go@v5
         with:
@@ -168,7 +181,7 @@ jobs:
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
+          tag_name: ${{ env.RELEASE_TAG }}
           files: |
             dist/bundle/deploy-bundle.tar.gz
             dist/bundle/SHA256SUMS

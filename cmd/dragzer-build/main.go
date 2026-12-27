@@ -51,6 +51,8 @@ func main() {
 		err = cmdVersionCheck(args)
 	case "lock":
 		err = cmdLock(args)
+	case "settle":
+		err = cmdSettle(args)
 	case "gen-openapi":
 		err = cmdGenOpenAPI(args)
 	case "version", "--version", "-v":
@@ -86,6 +88,7 @@ commands:
   doctor         check contracts, edition/lock integrity and plugin dependencies
   version-check  check manifest/Meta/engine/lock version consistency
   lock           resolve refs to commit SHAs and write release.lock.json
+  settle         normalise go.mod/go.sum/pnpm-lock.yaml of an assembled workspace
   gen-openapi    generate/compare per-edition OpenAPI golden files
   version        print the CLI contract version
 `)
@@ -476,6 +479,30 @@ func cmdLock(args []string) error {
 		return err
 	}
 	fmt.Printf("lock: wrote %s (edition %s, %d plugin(s))\n", *out, lock.Edition, len(lock.Plugins))
+	return nil
+}
+
+func cmdSettle(args []string) error {
+	fs := newFlagSet("settle")
+	workspace := fs.String("workspace", "", "assembled staging workspace root (required)")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "usage: dragzer-build settle -workspace DIR")
+	}
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	ws := strings.TrimSpace(*workspace)
+	if ws == "" {
+		return errors.New("-workspace is required")
+	}
+	abs, err := filepath.Abs(ws)
+	if err != nil {
+		return err
+	}
+	if err := pluginpkg.SettleDeps(context.Background(), abs); err != nil {
+		return err
+	}
+	fmt.Printf("settle: dependency lockfiles normalised in %s\n", abs)
 	return nil
 }
 

@@ -8,6 +8,7 @@ WORKSPACE_DIR="${WORKSPACE_DIR:-}"
 [ -n "$WORKSPACE_DIR" ] || { echo "WORKSPACE_DIR is required" >&2; exit 1; }
 OUT_DIR="${1:-$BUILD_DIR/dist}"
 mkdir -p "$OUT_DIR"
+OUT_DIR="$(cd "$OUT_DIR" && pwd)"
 VERSION="${VERSION:-dev}"
 BOM_DIGEST="${BOM_DIGEST:-}"
 (cd "$WORKSPACE_DIR/backend" && CGO_ENABLED=0 go build -trimpath \

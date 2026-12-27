@@ -40,8 +40,12 @@
 
 ## Dependencies
 
-`dragzer-build lock` is the only command that mutates dependency lockfiles:
-it runs `go get`/`go mod tidy` and `pnpm install --lockfile-only` inside a
-fresh staging tree and records the resulting `go.mod`/`go.sum`/`pnpm-lock.yaml`
-SHA-256 hashes in `release.lock.json`. Builds are read-only and fail on drift
-(`dragzer-build doctor -lock release.lock.json -workspace <staging>`).
+`dragzer-build lock` is the only command that writes `release.lock.json`: it
+assembles at pinned refs, runs `go get`, then settles the staging tree through
+the same `SettleDeps` path as `dragzer-build settle -workspace <staging>`
+(`go mod tidy` + `pnpm install --lockfile-only`), and records the resulting
+`go.mod`/`go.sum`/`pnpm-lock.yaml` SHA-256 hashes.
+
+Release builds never rewrite the lock. They assemble the locked refs, run
+`dragzer-build settle -workspace <staging>` once, and then fail on any drift
+with `dragzer-build doctor -lock release.lock.json -workspace <staging>`.

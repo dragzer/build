@@ -315,6 +315,17 @@ func TestCreateStagingWorkingTreeCopy(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dst, "backend", "contracts", "engine.json")); err != nil {
 		t.Fatalf("staging missing contract: %v", err)
 	}
+	raw, err := os.ReadFile(filepath.Join(dst, StagingManifestFile))
+	if err != nil {
+		t.Fatalf("staging manifest: %v", err)
+	}
+	var sm StagingManifest
+	if err := json.Unmarshal(raw, &sm); err != nil {
+		t.Fatalf("parse staging manifest: %v", err)
+	}
+	if sm.SchemaVersion != 1 || len(sm.Plugins) != 0 {
+		t.Fatalf("empty staging manifest = %+v", sm)
+	}
 	if _, err := os.Stat(filepath.Join(dst, ".git")); !os.IsNotExist(err) {
 		t.Fatalf(".git should be excluded")
 	}
@@ -467,5 +478,27 @@ plugins:
 	rep = Doctor(DoctorOptions{SystemDir: system, EditionPath: editionPath, LockPath: lockPath, PluginDirs: map[string]string{"notice": plugin}})
 	if rep.OK() {
 		t.Fatalf("doctor should report lock plugin mismatch")
+	}
+}
+
+func TestSettleDepsNormalisesLockfiles(t *testing.T) {
+	ws := t.TempDir()
+	writeFile(t, filepath.Join(ws, "backend", "go.mod"), "module x\n")
+	writeFile(t, filepath.Join(ws, "frontend", "admin", "package.json"), "{}\n")
+	oldRunner := depRunner
+	t.Cleanup(func() { depRunner = oldRunner })
+	var calls []string
+	depRunner = func(_ context.Context, _ string, bin string, args ...string) (string, error) {
+		calls = append(calls, bin+" "+strings.Join(args, " "))
+		return "", nil
+	}
+	if err := SettleDeps(context.Background(), ws); err != nil {
+		t.Fatalf("SettleDeps: %v", err)
+	}
+	if len(calls) != 2 || calls[0] != "go mod tidy" || calls[1] != "pnpm install --lockfile-only" {
+		t.Fatalf("calls = %v", calls)
+	}
+	if err := SettleDeps(context.Background(), t.TempDir()); err == nil {
+		t.Fatalf("expected error for workspace without backend/go.mod")
 	}
 }

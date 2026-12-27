@@ -1,0 +1,39 @@
+{
+  "lockVersion": 1,
+  "edition": "full",
+  "system": {
+    "repo": "dragzer/system",
+    "ref": "4236f6bfe92c0e324025ea7a6ad7fa452877c775"
+  },
+  "plugins": [
+    {
+      "id": "member",
+      "repo": "dragzer/member",
+      "ref": "7ac99a2f07ba391b71f03fae54b74de42777d75a",
+      "version": "0.1.0",
+      "manifestSha256": "249b85ab81be707c02cfac00ddde118829adeffb8929830e9afae1aba186762d",
+      "dependsOn": [
+        "system"
+      ]
+    },
+    {
+      "id": "notice",
+      "repo": "dragzer/notice",
+      "ref": "2d327db5f5a4d05646109b660589447fd749a58d",
+      "version": "0.1.0",
+      "manifestSha256": "a9e4e58205e36323d29abf4d99d509ef52c0265e773e05886c077d4ea880c032",
+      "dependsOn": [
+        "system"
+      ]
+    }
+  ],
+  "deps": {
+    "goModSha256": "f74bdb6ddf8fa28d3a9e0798f946384aff11e3bbbef8c6d7558989cc29d11e61",
+    "goSumSha256": "e6b375f0e6195d67652822ff169ea28a6146a8f8787b3fbf736b375b6aaf38b3",
+    "pnpmLockSha256": "60ce1d4f28d4ca5ecd7a8ca4094f4422a025bacb91eb5fcf02a74f612e241615"
+  },
+  "build": {
+    "version": "1.0.0",
+    "commit": "5ee691e994d1126a68b9546440c2f7590cb27699"
+  }
+}

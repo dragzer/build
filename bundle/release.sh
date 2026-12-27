@@ -25,7 +25,7 @@ GO_VERSION="$(go version 2>/dev/null | awk '{print $3}' || echo unknown)"
 NODE_VERSION="$(node --version 2>/dev/null || echo unknown)"
 PNPM_VERSION="$(pnpm --version 2>/dev/null || echo unknown)"
 BUILD_COMMIT="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
-export VERSION EDITION SYSTEM_SHA LOCK_SHA GO_VERSION NODE_VERSION PNPM_VERSION BUILD_COMMIT
+export VERSION EDITION SYSTEM_SHA LOCK LOCK_SHA GO_VERSION NODE_VERSION PNPM_VERSION BUILD_COMMIT
 export ARTIFACTS_JSON="[]"
 if [ -n "$ARTIFACT_DIR" ] && [ -d "$ARTIFACT_DIR" ]; then
   ARTIFACTS_JSON="$(find "$ARTIFACT_DIR" -type f | sort | while read -r f; do
@@ -34,7 +34,7 @@ if [ -n "$ARTIFACT_DIR" ] && [ -d "$ARTIFACT_DIR" ]; then
   export ARTIFACTS_JSON
 fi
 python3 - <<'PY' > "$OUT_DIR/release.json"
-import json, os, datetime
+import json, os, sys, datetime
 lock = json.load(open(os.environ.get("LOCK", "release.lock.json"), encoding="utf-8"))
 artifacts = json.loads(os.environ.get("ARTIFACTS_JSON") or "[]")
 doc = {
@@ -54,7 +54,7 @@ print()
 PY
 # Minimal SPDX-ish SBOM of locked repositories.
 python3 - <<'PY' > "$OUT_DIR/sbom.spdx.json"
-import json, os
+import json, os, sys
 lock = json.load(open(os.environ.get("LOCK", "release.lock.json"), encoding="utf-8"))
 packages = []
 for p in lock.get("plugins", []):
