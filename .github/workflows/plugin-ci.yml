@@ -104,7 +104,7 @@ jobs:
         run: |
           set -euo pipefail
           go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
-          "$(go env GOPATH)/bin/sqlc" generate
+          (cd backend && "$(go env GOPATH)/bin/sqlc" generate)
           if [ -n "$(git status --porcelain -- backend/sqlc backend/queries)" ]; then
             git status --short -- backend/sqlc backend/queries
             echo "::error::sqlc generate produced a diff; commit the generated code"
