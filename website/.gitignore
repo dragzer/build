@@ -10,6 +10,8 @@ build-pages-v6/
 build-pages-v7/
 build-pages-v8/
 build-pages-v9/
+build-pages-v10/
+build-pages-v11/
 build-preview*/
 .docusaurus/
 *.tsbuildinfo

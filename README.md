@@ -12,14 +12,14 @@ cmd/dzb/      CLI：staging / assemble / validate / pack / new-plugin /
 internal/pluginpkg/     纯文件操作实现与测试
 schemas/                system/server/contracts/*.json 的缓存副本
 editions/               core.yaml / standard.yaml / full.yaml 插件集
-golden/openapi/         各 edition 的 OpenAPI 金样文件
+golden/openapi/         各 edition 的 OpenAPI golden 文件
 targets/                server/admin-api、server/jobs-runner、admin-web、
                         postgres 的 Dockerfile 与 build.sh（及未来应用目标）
 deploy/                 lib/（公共脚本）+ local/（compose / 生命周期 / dev 入口）+ prod/（compose / config / k3s / scripts）+ db/
 bundle/                 deploy-bundle.tar.gz 与 BOM/SBOM 脚本
 scripts/                第 4 阶段 compose 冒烟测试（生命周期、升级、共享库）
 docs/                   中英文文档：docs/zh/ 与 docs/en/（构建、发布、部署、
-                        金样 SOP、密钥、运维手册）
+                        golden SOP、密钥、运维手册）
 website/                官方文档站 Docusaurus 3 外壳（正文与截图来自同级 ../system 检出）
 .github/workflows/      plugin-ci.yml（可复用）、integration.yml、release.yml、docs.yml（Pages）
 ```
@@ -48,7 +48,7 @@ dzb lock -edition editions/full.yaml -system-dir ../system -out release.lock.jso
 # 规范化已装配工作区的 go.mod/go.sum/pnpm-lock.yaml（发布 CI 也会执行）
 dzb settle -workspace /tmp/staging
 
-# 将生成的 OpenAPI 与金样文件比对
+# 将生成的 OpenAPI 与 golden 文件比对
 dzb gen-openapi -workspace /tmp/staging -edition full -golden-dir golden/openapi
 ```
 
@@ -60,4 +60,4 @@ dzb gen-openapi -workspace /tmp/staging -edition full -golden-dir golden/openapi
 - **Docker 上下文**：每个业务镜像都以装配后的 staging 根目录为构建上下文；Dockerfile 位于 `targets/`，非源码资源复制到 `<staging>/.build-assets/<target>/`。
 - **锁文件**：`release.lock.json` 仅由 `dzb lock` 生成（引用解析为完整 commit SHA，并记录合并后的 go.mod/go.sum/pnpm-lock.yaml 哈希）。构建时校验哈希，从不改写锁文件。
 
-构建、发布、部署、金样 SOP 与密钥管理详见 [docs/zh/docs/](docs/zh/docs/)（英文见 [docs/en/docs/](docs/en/docs/)）。
+构建、发布、部署、golden SOP 与密钥管理详见 [docs/zh/docs/](docs/zh/docs/)（英文见 [docs/en/docs/](docs/en/docs/)）。

@@ -16,7 +16,7 @@
 
 ## 跨仓变更顺序
 
-1. 代码 PR 中的契约/API 变更，以及对应的发行版金样 PR（见 `docs/golden-sop.md`）；若需要拆分，先合并金样。
+1. 代码 PR 中的契约/API 变更，以及对应的发行版 golden PR（见 `docs/golden-sop.md`）；若需要拆分，先合并 golden。
 2. 当 `system` PR 触及插件契约时，合并前先以 `system_ref=<PR head SHA>` 触发 `Integration`。
 3. 当插件 PR 触及路由或 `page-map.json` 时，以 `plugin_ref=<id>=<PR head SHA>` 触发 `Integration` 作为非阻塞预览。
 4. 合并后，等待 `system` CI + 插件 CI（针对 `system@main`）+ build `Integration`（core、standard、full、lifecycle、upgrade）全部通过。
@@ -29,7 +29,7 @@
      -plugin-dir notice=../notice -plugin-dir member=../member \
      -out release.lock.json -update
    ```
-2. 在 `main` 上提交锁文件（及金样更新）；等待 `Integration` 全绿。
+2. 在 `main` 上提交锁文件（及 golden 更新）；等待 `Integration` 全绿。
 3. 打 tag 并推送 `vX.Y.Z`：
    ```bash
    git tag vX.Y.Z && git push origin vX.Y.Z
@@ -42,14 +42,14 @@
 5. 将插件仓库升级到新 tag：
    - `.github/workflows/ci.yml`：`uses: dragzer/build/.github/workflows/plugin-ci.yml@vX.Y.Z`，`build_version: vX.Y.Z`；
    - `deploy/run.sh` + `deploy/README.md`：默认 `DRAGZ_BUILD_REF: vX.Y.Z`。
-6. 若发行版金样有变更，更新本仓库文档站的 API 参考副本（`website/openapi/{core,standard,full}.json`）并推送。
+6. 若发行版 golden 有变更，更新本仓库文档站的 API 参考副本（`website/openapi/{core,standard,full}.json`）并推送。
 7. 当新版本成为升级基线后，更新 `Integration` 中的 `previous_release` 默认值（或在 dispatch 时显式传入）。当前默认值为 `v0.1.4`；通过显式输入仍可使用 `v0.1.3`。
 
 ## 第 4 阶段冒烟覆盖
 
 `Integration` 在每次 push/PR/dispatch 上运行：
 
-- 各发行版的后端/前端测试、OpenAPI 金样检查、真实 PostgreSQL RLS 脚本（`server/scripts/verify-rls.sh`）、镜像构建与 compose 冒烟（`/api/ready`）；
+- 各发行版的后端/前端测试、OpenAPI golden 检查、真实 PostgreSQL RLS 脚本（`server/scripts/verify-rls.sh`）、镜像构建与 compose 冒烟（`/api/ready`）；
 - `Lifecycle`：在同一个数据库卷上执行 `full -> core -> full`，验证 `core` 中隐藏插件菜单/路由/插件残留、授权与菜单、任务行及插件表数据得以保留，且 member 插件的租户表对 `dragz_app` 强制 FORCE RLS；
 - `Upgrade`：启动上一版本的完整栈，启用插件并写入种子数据，然后针对同一数据库替换为新版完整发行版二进制。
 
