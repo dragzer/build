@@ -12,19 +12,37 @@ on:
         required: false
         type: string
         default: plugin
+      system_repo:
+        description: Host system repository (owner/repo on GitHub)
+        required: false
+        type: string
+        default: dragzer/system
+      build_release_base:
+        description: Base URL for downloading dzb release binaries (defaults to https://github.com/<build_repo>/releases/download)
+        required: false
+        type: string
+        default: ''
       system_ref:
-        description: dragzer/system ref to test against
+        description: Ref of system_repo to test against
         required: false
         type: string
         default: main
+      build_repo:
+        description: Repository providing the verified dzb release binary
+        required: false
+        type: string
+        default: dragzer/build
       build_version:
-        description: dragzer/build release tag providing the verified CLI binary
+        description: build_repo release tag providing the verified CLI binary
         required: false
         type: string
         default: v0.1.0
     secrets:
       system_token:
-        description: Optional token for checking out dragzer/system (defaults to github.token)
+        description: Optional token for checking out system_repo (defaults to github.token)
+        required: false
+      dzb_token:
+        description: Optional token for private plugin dependency repositories
         required: false
 
 permissions:
@@ -51,9 +69,12 @@ jobs:
     env:
       PLUGIN_PATH: ${{ inputs.plugin_path }}
       PLUGIN_ID: ${{ inputs.plugin_id }}
+      BUILD_REPO: ${{ inputs.build_repo }}
       BUILD_VERSION: ${{ inputs.build_version }}
+      BUILD_RELEASE_BASE: ${{ inputs.build_release_base }}
       DRAGZ_VERIFY_DSN: postgres://dragz:dragz@127.0.0.1:5432/dragz_verify?sslmode=disable
       GH_TOKEN: ${{ secrets.system_token || github.token }}
+      DZB_TOKEN: ${{ secrets.dzb_token }}
     steps:
       - name: Checkout plugin
         uses: actions/checkout@v4
@@ -63,12 +84,20 @@ jobs:
       - name: Checkout system
         uses: actions/checkout@v4
         with:
-          repository: dragzer/system
+          repository: ${{ inputs.system_repo }}
           ref: ${{ inputs.system_ref }}
           path: system
           token: ${{ secrets.system_token || github.token }}
 
-      - name: Set up Go        uses: actions/setup-go@v5        with:          go-version-file: system/server/go.mod          cache-dependency-path: system/server/go.sum      - name: Set up pnpm        uses: pnpm/action-setup@v4        with:
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: system/server/go.mod
+          cache-dependency-path: system/server/go.sum
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
           version: 12
 
       - name: Set up Node
@@ -79,7 +108,8 @@ jobs:
       - name: Download verified dzb CLI
         run: |
           set -euo pipefail
-          base="https://github.com/dragzer/build/releases/download/${BUILD_VERSION}"
+          base="${BUILD_RELEASE_BASE:-https://github.com/${BUILD_REPO}/releases/download}"
+          base="${base%/}/${BUILD_VERSION}"
           curl -fsSL "$base/dzb-linux-amd64" -o /tmp/dzb-linux-amd64
           curl -fsSL "$base/SHA256SUMS" -o /tmp/SHA256SUMS
           (cd /tmp && grep ' dzb-linux-amd64$' SHA256SUMS | sha256sum -c -)
@@ -88,15 +118,47 @@ jobs:
           dzb version
 
       - name: Validate plugin against target system
-        run: dzb validate -dir "$PLUGIN_PATH" -system system      - name: sqlc generate zero diff (plugin-owned schema)        if: ${{ hashFiles(format('{0}/server/sqlc.yaml', inputs.plugin_path)) != '' }}        working-directory: ${{ inputs.plugin_path }}        run: |          set -euo pipefail          go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1          (cd server && "$(go env GOPATH)/bin/sqlc" generate)          if [ -n "$(git status --porcelain -- server/sqlc server/queries)" ]; then            git status --short -- server/sqlc server/queries            echo "::error::sqlc generate produced a diff; commit the generated code"            exit 1          fi
+        run: dzb validate -dir "$PLUGIN_PATH" -system system
+
+      - name: sqlc generate zero diff (plugin-owned schema)
+        if: ${{ hashFiles(format('{0}/server/sqlc.yaml', inputs.plugin_path)) != '' }}
+        working-directory: ${{ inputs.plugin_path }}
+        run: |
+          set -euo pipefail
+          go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
+          (cd server && "$(go env GOPATH)/bin/sqlc" generate)
+          if [ -n "$(git status --porcelain -- server/sqlc server/queries)" ]; then
+            git status --short -- server/sqlc server/queries
+            echo "::error::sqlc generate produced a diff; commit the generated code"
+            exit 1
+          fi
+
       - name: Assemble staging tree (with plugin tests)
         run: |
           set -euo pipefail
           dzb assemble \
             -workspace staging -system system -system-ref "${{ inputs.system_ref }}" \
             -dir "$PLUGIN_PATH" -include-tests -force
-          grep -q "$PLUGIN_ID" staging/.dragz-assemble-manifest.json      - name: Import boundary check        working-directory: staging/server        run: bash scripts/check-imports.sh      - name: Build, vet and test plugin packages        working-directory: staging/server        run: |          set -euo pipefail          go build ./...          go vet ./...
-          go test -race ./plugins/${PLUGIN_ID}/...      - name: Frontend typecheck and plugin tests        working-directory: staging/admin        run: |          set -euo pipefail          pnpm install --frozen-lockfile          pnpm run typecheck
+          grep -q "$PLUGIN_ID" staging/.dragz-assemble-manifest.json
+
+      - name: Import boundary check
+        working-directory: staging/server
+        run: bash scripts/check-imports.sh
+
+      - name: Build, vet and test plugin packages
+        working-directory: staging/server
+        run: |
+          set -euo pipefail
+          go build ./...
+          go vet ./...
+          go test -race ./plugins/${PLUGIN_ID}/...
+
+      - name: Frontend typecheck and plugin tests
+        working-directory: staging/admin
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile
+          pnpm run typecheck
           pnpm exec vitest run src/pages src/plugins
 
       - name: Check deploy/run.sh syntax

@@ -28,8 +28,8 @@ jobs:
       - name: Checkout system (docs content and screenshots)
         uses: actions/checkout@v4
         with:
-          repository: dragzer/system
-          ref: main
+          repository: ${{ vars.DRAGZ_SYSTEM_REPO || 'dragzer/system' }}
+          ref: ${{ vars.DRAGZ_SYSTEM_REF || 'main' }}
           path: system
 
       - name: Set up pnpm

@@ -27,6 +27,7 @@ permissions:
 
 env:
   GH_TOKEN: ${{ github.token }}
+  DZB_TOKEN: ${{ secrets.DZB_TOKEN }}
   RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
@@ -72,7 +73,7 @@ jobs:
       - name: Checkout system at locked commit
         uses: actions/checkout@v4
         with:
-          repository: dragzer/system
+          repository: ${{ vars.DRAGZ_SYSTEM_REPO || 'dragzer/system' }}
           ref: ${{ steps.meta.outputs.system_ref }}
           path: system
           token: ${{ github.token }}
@@ -94,7 +95,14 @@ jobs:
             dzb assemble "${args[@]}"
           done
           dzb settle -workspace "$GITHUB_WORKSPACE/staging"
-          dzb doctor -system system -lock "$lock" -workspace "$GITHUB_WORKSPACE/staging"      - name: Test assembled tree        working-directory: staging/server        run: |          set -euo pipefail          go build ./...          go test ./...
+          dzb doctor -system system -lock "$lock" -workspace "$GITHUB_WORKSPACE/staging"
+
+      - name: Test assembled tree
+        working-directory: staging/server
+        run: |
+          set -euo pipefail
+          go build ./...
+          go test ./...
           go run ./cmd/gen-api -edition "${{ steps.meta.outputs.edition }}" -golden-dir "$GITHUB_WORKSPACE/golden/openapi"
 
   build-and-publish:
@@ -121,7 +129,7 @@ jobs:
       - name: Checkout system at locked commit
         uses: actions/checkout@v4
         with:
-          repository: dragzer/system
+          repository: ${{ vars.DRAGZ_SYSTEM_REPO || 'dragzer/system' }}
           ref: ${{ needs.verify.outputs.system_ref }}
           path: system
           token: ${{ github.token }}
@@ -139,7 +147,15 @@ jobs:
           done
 
       - name: Build binaries
-        run: |          set -euo pipefail          export WORKSPACE_DIR="$GITHUB_WORKSPACE/staging" VERSION="${{ needs.verify.outputs.version }}"          bash targets/server/admin-api/build.sh dist/artifacts          bash targets/server/jobs-runner/build.sh dist/artifacts      - name: Build images and record digests        env:          REGISTRY: ${{ vars.REGISTRY_SERVER || 'hub.cszqq.top' }}
+        run: |
+          set -euo pipefail
+          export WORKSPACE_DIR="$GITHUB_WORKSPACE/staging" VERSION="${{ needs.verify.outputs.version }}"
+          bash targets/server/admin-api/build.sh dist/artifacts
+          bash targets/server/jobs-runner/build.sh dist/artifacts
+
+      - name: Build images and record digests
+        env:
+          REGISTRY: ${{ vars.REGISTRY_SERVER || 'hub.cszqq.top' }}
           REGISTRY_USER: ${{ secrets.REGISTRY_USERNAME }}
           REGISTRY_PASS: ${{ secrets.REGISTRY_PASSWORD }}
         run: |
@@ -154,7 +170,15 @@ jobs:
             echo "::warning::registry credentials are not configured; images are built but not pushed"
           fi
           mkdir -p dist/artifacts
-          : > dist/artifacts/images.txt          for target in admin-api jobs-runner admin-web; do            case "$target" in              admin-api) dockerfile="targets/server/admin-api/Dockerfile" ;;              jobs-runner) dockerfile="targets/server/jobs-runner/Dockerfile" ;;              admin-web) dockerfile="targets/admin-web/Dockerfile" ;;            esac            image="$REGISTRY/dragz/$target:$VERSION"            docker build -f "$dockerfile" --build-arg VERSION="$VERSION" -t "$image" "$WORKSPACE_DIR"
+          : > dist/artifacts/images.txt
+          for target in admin-api jobs-runner admin-web; do
+            case "$target" in
+              admin-api) dockerfile="targets/server/admin-api/Dockerfile" ;;
+              jobs-runner) dockerfile="targets/server/jobs-runner/Dockerfile" ;;
+              admin-web) dockerfile="targets/admin-web/Dockerfile" ;;
+            esac
+            image="$REGISTRY/dragz/$target:$VERSION"
+            docker build -f "$dockerfile" --build-arg VERSION="$VERSION" -t "$image" "$WORKSPACE_DIR"
             pushed=false
             digest=$(docker inspect --format='{{.Id}}' "$image")
             if [ "$login_ok" = "1" ]; then
@@ -190,7 +214,15 @@ jobs:
 
       - name: Generate edition OpenAPI artifacts
         run: |
-          set -euo pipefail          mkdir -p dist/release          edition="${{ needs.verify.outputs.edition }}"          (cd staging/server && go run ./cmd/gen-api -edition "$edition" -out "$GITHUB_WORKSPACE/dist/release/openapi-$edition.json")          cp system/server/api/openapi/openapi.json dist/release/openapi-core.json          ls -l dist/release/openapi-*.json      - name: Release BOM and SBOM        run: |
+          set -euo pipefail
+          mkdir -p dist/release
+          edition="${{ needs.verify.outputs.edition }}"
+          (cd staging/server && go run ./cmd/gen-api -edition "$edition" -out "$GITHUB_WORKSPACE/dist/release/openapi-$edition.json")
+          cp system/server/api/openapi/openapi.json dist/release/openapi-core.json
+          ls -l dist/release/openapi-*.json
+
+      - name: Release BOM and SBOM
+        run: |
           set -euo pipefail
           bash bundle/release.sh \
             -v "${{ needs.verify.outputs.version }}" \
