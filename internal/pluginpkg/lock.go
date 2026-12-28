@@ -206,10 +206,7 @@ func ResolveRef(repo, ref string) (string, error) {
 }
 
 func gitLsRemote(repo, ref string) (string, error) {
-	url := repo
-	if !strings.Contains(url, "://") && !strings.HasPrefix(url, "git@") {
-		url = "https://github.com/" + strings.TrimSuffix(url, ".git") + ".git"
-	}
+	url := NormalizeCloneURL(repo)
 	pattern := ref
 	if pattern == "" {
 		pattern = "HEAD"
@@ -405,9 +402,41 @@ func BuildLock(ctx context.Context, opts BuildLockOptions) (LockFile, error) {
 
 	// Settle Go and pnpm lockfiles in the staging tree. Release builds run
 	// the same step through `dzb settle` before verifying the hashes.
-	if err := SettleDeps(ctx, staging); err != nil {		return LockFile{}, err	}	if lock.Deps.GoModSHA256, err = FileSHA256(filepath.Join(staging, "server", "go.mod")); err != nil {		return LockFile{}, err	}	if lock.Deps.GoSumSHA256, err = FileSHA256(filepath.Join(staging, "server", "go.sum")); err != nil {		return LockFile{}, err	}	if lock.Deps.PnpmLockSHA256, err = FileSHA256(filepath.Join(staging, "admin", "pnpm-lock.yaml")); err != nil {		return LockFile{}, err	}	lock.Build.Commit = opts.BuildCommit	lock.Build.Version = EngineVersion
+	if err := SettleDeps(ctx, staging); err != nil {
+		return LockFile{}, err
+	}
+	if lock.Deps.GoModSHA256, err = FileSHA256(filepath.Join(staging, "server", "go.mod")); err != nil {
+		return LockFile{}, err
+	}
+	if lock.Deps.GoSumSHA256, err = FileSHA256(filepath.Join(staging, "server", "go.sum")); err != nil {
+		return LockFile{}, err
+	}
+	if lock.Deps.PnpmLockSHA256, err = FileSHA256(filepath.Join(staging, "admin", "pnpm-lock.yaml")); err != nil {
+		return LockFile{}, err
+	}
+	lock.Build.Commit = opts.BuildCommit
+	lock.Build.Version = EngineVersion
 	return lock, nil
-}// SettleDeps merges and normalises the dependency lockfiles of an assembled// staging tree: `go mod tidy` in server/ and `pnpm install --lockfile-only`// in admin/. `dzb lock` uses it before recording the// dependency hashes, and release builds run it again before doctor verifies// those hashes, so lock generation and release verification share one path.func SettleDeps(ctx context.Context, workspace string) error {	backend := filepath.Join(workspace, "server")	if _, err := os.Stat(filepath.Join(backend, "go.mod")); err != nil {		return fmt.Errorf("settle: %s is not an assembled workspace: %w", workspace, err)	}	if out, err := depRunner(ctx, backend, "go", "mod", "tidy"); err != nil {		return fmt.Errorf("go mod tidy: %w%s", err, formatCommandOutput(out))	}	admin := filepath.Join(workspace, "admin")	if _, err := os.Stat(filepath.Join(admin, "package.json")); err == nil {		if out, err := depRunner(ctx, admin, "pnpm", "install", "--lockfile-only"); err != nil {			return fmt.Errorf("pnpm install --lockfile-only: %w%s", err, formatCommandOutput(out))		}
+}
+
+// SettleDeps merges and normalises the dependency lockfiles of an assembled
+// staging tree: `go mod tidy` in server/ and `pnpm install --lockfile-only`
+// in admin/. `dzb lock` uses it before recording the
+// dependency hashes, and release builds run it again before doctor verifies
+// those hashes, so lock generation and release verification share one path.
+func SettleDeps(ctx context.Context, workspace string) error {
+	backend := filepath.Join(workspace, "server")
+	if _, err := os.Stat(filepath.Join(backend, "go.mod")); err != nil {
+		return fmt.Errorf("settle: %s is not an assembled workspace: %w", workspace, err)
+	}
+	if out, err := depRunner(ctx, backend, "go", "mod", "tidy"); err != nil {
+		return fmt.Errorf("go mod tidy: %w%s", err, formatCommandOutput(out))
+	}
+	admin := filepath.Join(workspace, "admin")
+	if _, err := os.Stat(filepath.Join(admin, "package.json")); err == nil {
+		if out, err := depRunner(ctx, admin, "pnpm", "install", "--lockfile-only"); err != nil {
+			return fmt.Errorf("pnpm install --lockfile-only: %w%s", err, formatCommandOutput(out))
+		}
 	}
 	return nil
 }
@@ -432,7 +461,16 @@ func resolveLocalOrRemote(dir, repo, ref string) (string, error) {
 func VerifyWorkspaceDeps(workspace string, lock LockFile) error {
 	checks := []struct {
 		name string
-		path string		want string	}{		{"go.mod", filepath.Join(workspace, "server", "go.mod"), lock.Deps.GoModSHA256},		{"go.sum", filepath.Join(workspace, "server", "go.sum"), lock.Deps.GoSumSHA256},		{"pnpm-lock.yaml", filepath.Join(workspace, "admin", "pnpm-lock.yaml"), lock.Deps.PnpmLockSHA256},	}	var drift []string	for _, c := range checks {		if c.want == "" {
+		path string
+		want string
+	}{
+		{"go.mod", filepath.Join(workspace, "server", "go.mod"), lock.Deps.GoModSHA256},
+		{"go.sum", filepath.Join(workspace, "server", "go.sum"), lock.Deps.GoSumSHA256},
+		{"pnpm-lock.yaml", filepath.Join(workspace, "admin", "pnpm-lock.yaml"), lock.Deps.PnpmLockSHA256},
+	}
+	var drift []string
+	for _, c := range checks {
+		if c.want == "" {
 			continue
 		}
 		got, err := FileSHA256(c.path)

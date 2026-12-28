@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -32,7 +33,19 @@ func TestParseRepoRef(t *testing.T) {
 		{name: "release tag in url", raw: "https://github.com/acme/dragz-plugin-demo/releases/tag/v0.2.0", want: RepoRef{Owner: "acme", Repo: "dragz-plugin-demo", Ref: "v0.2.0"}},
 		{name: "flag ref agrees with url", raw: "https://github.com/acme/dragz-plugin-demo/tree/main", ref: "main", want: RepoRef{Owner: "acme", Repo: "dragz-plugin-demo", Ref: "main"}},
 		{name: "flag ref conflicts with url", raw: "https://github.com/acme/dragz-plugin-demo/tree/main", ref: "dev", wantErr: true},
-		{name: "non github host", raw: "https://gitlab.com/acme/dragz-plugin-demo", wantErr: true},
+		{name: "gitlab host url", raw: "https://gitlab.com/acme/dragz-plugin-demo", want: RepoRef{Host: "gitlab.com", Owner: "acme", Repo: "dragz-plugin-demo"}},
+		{name: "gitlab host without scheme", raw: "gitlab.com/acme/dragz-plugin-demo", want: RepoRef{Host: "gitlab.com", Owner: "acme", Repo: "dragz-plugin-demo"}},
+		{name: "gitlab ssh url", raw: "git@gitlab.com:acme/dragz-plugin-demo.git", want: RepoRef{Host: "gitlab.com", Owner: "acme", Repo: "dragz-plugin-demo"}},
+		{name: "gitlab tree ref", raw: "https://gitlab.com/acme/demo/-/tree/v1.2.3", want: RepoRef{Host: "gitlab.com", Owner: "acme", Repo: "demo", Ref: "v1.2.3"}},
+		{name: "gitlab tags ref", raw: "https://gitlab.com/acme/demo/-/tags/v1.2.3", want: RepoRef{Host: "gitlab.com", Owner: "acme", Repo: "demo", Ref: "v1.2.3"}},
+		{name: "nested group", raw: "https://gitlab.com/acme/plugins/demo/-/tree/v1.2.3", want: RepoRef{Host: "gitlab.com", Owner: "acme/plugins", Repo: "demo", Ref: "v1.2.3"}},
+		{name: "nested group without ref", raw: "https://gitlab.com/acme/plugins/demo", want: RepoRef{Host: "gitlab.com", Owner: "acme/plugins", Repo: "demo"}},
+		{name: "nested github path unsupported", raw: "https://github.com/acme/plugins/demo", wantErr: true},
+		{name: "self hosted gitlab", raw: "https://git.example.com/acme/notice.git@v2.0.0", want: RepoRef{Host: "git.example.com", Owner: "acme", Repo: "notice", Ref: "v2.0.0"}},
+		{name: "gitee url", raw: "https://gitee.com/acme/notice/tree/main", want: RepoRef{Host: "gitee.com", Owner: "acme", Repo: "notice", Ref: "main"}},
+		{name: "shorthand with at ref", raw: "acme/notice@v1.0.0", want: RepoRef{Owner: "acme", Repo: "notice", Ref: "v1.0.0"}},
+		{name: "embedded credentials", raw: "https://user:pass@gitlab.com/acme/notice", wantErr: true},
+		{name: "invalid host", raw: "https://git..example.com/acme/notice", wantErr: true},
 		{name: "missing repo", raw: "https://github.com/acme", wantErr: true},
 		{name: "unexpected path", raw: "https://github.com/acme/dragz-plugin-demo/blob/main/README.md", wantErr: true},
 		{name: "empty", raw: "  ", wantErr: true},
@@ -69,6 +82,59 @@ func TestRepoArchiveURL(t *testing.T) {
 	}
 	if got, want := ref.ArchiveURL("tok"), "https://api.github.com/repos/acme/dragz-plugin-demo/zipball/release/v1"; got != want {
 		t.Fatalf("token url = %q, want %q", got, want)
+	}
+
+	multi := []struct {
+		name  string
+		ref   RepoRef
+		token string
+		want  string
+	}{
+		{
+			name: "gitlab public",
+			ref:  RepoRef{Host: "gitlab.com", Owner: "acme", Repo: "notice", Ref: "release/v1"},
+			want: "https://gitlab.com/api/v4/projects/acme%2Fnotice/repository/archive.zip?sha=release%2Fv1",
+		},
+		{
+			name:  "gitlab token",
+			ref:   RepoRef{Host: "gitlab.com", Owner: "acme", Repo: "notice", Ref: "main"},
+			token: "glpat-xxx",
+			want:  "https://gitlab.com/api/v4/projects/acme%2Fnotice/repository/archive.zip?sha=main",
+		},
+		{
+			name: "gitlab nested group",
+			ref:  RepoRef{Host: "gitlab.com", Owner: "acme/plugins", Repo: "notice"},
+			want: "https://gitlab.com/api/v4/projects/acme%2Fplugins%2Fnotice/repository/archive.zip?sha=HEAD",
+		},
+		{
+			name: "gitee public",
+			ref:  RepoRef{Host: "gitee.com", Owner: "acme", Repo: "notice", Ref: "v1.0.0"},
+			want: "https://gitee.com/acme/notice/repository/archive/v1.0.0.zip",
+		},
+		{
+			name:  "gitee token falls back to git",
+			ref:   RepoRef{Host: "gitee.com", Owner: "acme", Repo: "notice"},
+			token: "tok",
+			want:  "",
+		},
+		{
+			name:  "codeberg",
+			ref:   RepoRef{Host: "codeberg.org", Owner: "acme", Repo: "notice", Ref: "main"},
+			token: "tok",
+			want:  "https://codeberg.org/acme/notice/archive/main.zip",
+		},
+		{
+			name: "self hosted falls back to git",
+			ref:  RepoRef{Host: "git.example.com", Owner: "acme", Repo: "notice"},
+			want: "",
+		},
+	}
+	for _, tc := range multi {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.ref.ArchiveURL(tc.token); got != tc.want {
+				t.Fatalf("ArchiveURL(%q) = %q, want %q", tc.token, got, tc.want)
+			}
+		})
 	}
 }
 
@@ -134,6 +200,77 @@ func TestDownloadRepoArchiveError(t *testing.T) {
 	}
 }
 
+func TestDownloadRepoArchiveMultiHost(t *testing.T) {
+	zipBody := buildZip(t, "repo-main/manifest.json", "{}")
+	cases := []struct {
+		host       string
+		token      string
+		ref        RepoRef
+		wantPath   string
+		wantQuery  string
+		wantHeader func(t *testing.T, h http.Header)
+	}{
+		{
+			host:      "gitlab.com",
+			token:     "glpat-secret",
+			ref:       RepoRef{Host: "gitlab.com", Owner: "acme", Repo: "notice", Ref: "main"},
+			wantPath:  "/api/v4/projects/acme%2Fnotice/repository/archive.zip",
+			wantQuery: "sha=main",
+			wantHeader: func(t *testing.T, h http.Header) {
+				t.Helper()
+				if got := h.Get("PRIVATE-TOKEN"); got != "glpat-secret" {
+					t.Fatalf("PRIVATE-TOKEN = %q", got)
+				}
+			},
+		},
+		{
+			host:     "codeberg.org",
+			token:    "forge-secret",
+			ref:      RepoRef{Host: "codeberg.org", Owner: "acme", Repo: "notice", Ref: "v1.0.0"},
+			wantPath: "/acme/notice/archive/v1.0.0.zip",
+			wantHeader: func(t *testing.T, h http.Header) {
+				t.Helper()
+				if got := h.Get("Authorization"); got != "token forge-secret" {
+					t.Fatalf("Authorization = %q", got)
+				}
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.host, func(t *testing.T) {
+			var gotPath, gotQuery string
+			var gotHeader http.Header
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotPath, gotQuery, gotHeader = r.URL.EscapedPath(), r.URL.RawQuery, r.Header.Clone()
+				w.Header().Set("Content-Type", "application/zip")
+				_, _ = w.Write(zipBody)
+			}))
+			defer srv.Close()
+			old := hostArchiveBase[tc.host]
+			hostArchiveBase[tc.host] = srv.URL
+			t.Cleanup(func() {
+				if old == "" {
+					delete(hostArchiveBase, tc.host)
+				} else {
+					hostArchiveBase[tc.host] = old
+				}
+			})
+
+			dest := filepath.Join(t.TempDir(), "src.zip")
+			if err := DownloadRepoArchive(t.Context(), tc.ref, tc.token, dest); err != nil {
+				t.Fatalf("download: %v", err)
+			}
+			if gotPath != tc.wantPath || gotQuery != tc.wantQuery {
+				t.Fatalf("request = %s?%s, want %s?%s", gotPath, gotQuery, tc.wantPath, tc.wantQuery)
+			}
+			tc.wantHeader(t, gotHeader)
+			if b, err := os.ReadFile(dest); err != nil || !bytes.Equal(b, zipBody) {
+				t.Fatalf("saved archive mismatch: %v", err)
+			}
+		})
+	}
+}
+
 func TestAssembleFromRepo(t *testing.T) {
 	zipBody := buildRepoZip(t, "dragz-plugin-demo-main", map[string]string{
 		"manifest.json": `{
@@ -142,7 +279,18 @@ func TestAssembleFromRepo(t *testing.T) {
   "version": "0.1.0",
   "dependsOn": ["system"],
   "engineRange": ">=1.0.0 <2.0.0",
-  "components": ["/demo/index"]}`,		"server/plugin.go":             "package demo\n",		"server/plugin_test.go":        "package demo\n", // must not be copied		"admin/pages/demo/index.tsx": "export function DemoPage() { return null }\n",		"admin/locales/en.json":      `{"pages":{"demo":{"title":"Demo"}}}` + "\n",		"admin/locales/zh.json":      `{"pages":{"demo":{"title":"演示"}}}` + "\n",	})	var gotPath string	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {		gotPath = r.URL.Path
+  "components": ["/demo/index"]
+}
+`,
+		"server/plugin.go":             "package demo\n",
+		"server/plugin_test.go":        "package demo\n", // must not be copied
+		"admin/pages/demo/index.tsx": "export function DemoPage() { return null }\n",
+		"admin/locales/en.json":      `{"pages":{"demo":{"title":"Demo"}}}` + "\n",
+		"admin/locales/zh.json":      `{"pages":{"demo":{"title":"演示"}}}` + "\n",
+	})
+	var gotPath string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
 		_, _ = w.Write(zipBody)
 	}))
 	defer srv.Close()
@@ -168,7 +316,21 @@ func TestAssembleFromRepo(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(host.Host.BackendRoot, "plugins", "demo", "plugin.go")); err != nil {
 		t.Fatalf("plugin.go: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(host.Host.BackendRoot, "plugins", "demo", "plugin_test.go")); !os.IsNotExist(err) {		t.Fatalf("plugin_test.go should be skipped, stat err = %v", err)	}	if _, err := os.Stat(filepath.Join(host.Host.RepoRoot, "admin", "src", "pages", "demo", "index.tsx")); err != nil {		t.Fatalf("page: %v", err)	}	allGo, _ := os.ReadFile(filepath.Join(host.Host.BackendRoot, "plugins", "all", "all.go"))	if !strings.Contains(string(allGo), "demo.Plugin{}") {		t.Fatalf("all.go not patched: %s", allGo)	}	pm, _ := os.ReadFile(filepath.Join(host.Host.RepoRoot, "admin", "src", "router", "page-map.tsx"))	if !strings.Contains(string(pm), "'/demo/index'") {		t.Fatalf("page-map not patched: %s", pm)	}}
+	if _, err := os.Stat(filepath.Join(host.Host.BackendRoot, "plugins", "demo", "plugin_test.go")); !os.IsNotExist(err) {
+		t.Fatalf("plugin_test.go should be skipped, stat err = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(host.Host.RepoRoot, "admin", "src", "pages", "demo", "index.tsx")); err != nil {
+		t.Fatalf("page: %v", err)
+	}
+	allGo, _ := os.ReadFile(filepath.Join(host.Host.BackendRoot, "plugins", "all", "all.go"))
+	if !strings.Contains(string(allGo), "demo.Plugin{}") {
+		t.Fatalf("all.go not patched: %s", allGo)
+	}
+	pm, _ := os.ReadFile(filepath.Join(host.Host.RepoRoot, "admin", "src", "router", "page-map.tsx"))
+	if !strings.Contains(string(pm), "'/demo/index'") {
+		t.Fatalf("page-map not patched: %s", pm)
+	}
+}
 
 func TestAssembleFromRepoSubdir(t *testing.T) {
 	zipBody := buildRepoZip(t, "dragz-plugins-main", map[string]string{
@@ -178,7 +340,15 @@ func TestAssembleFromRepoSubdir(t *testing.T) {
   "name": "Demo",
   "version": "0.1.0",
   "engineRange": ">=1.0.0 <2.0.0",
-  "components": ["/demo/index"]}`,		"plugins/demo/server/plugin.go":             "package demo\n",		"plugins/demo/admin/pages/demo/index.tsx": "export function DemoPage() { return null }\n",	})	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {		_, _ = w.Write(zipBody)	}))
+  "components": ["/demo/index"]
+}
+`,
+		"plugins/demo/server/plugin.go":             "package demo\n",
+		"plugins/demo/admin/pages/demo/index.tsx": "export function DemoPage() { return null }\n",
+	})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(zipBody)
+	}))
 	defer srv.Close()
 	oldWeb, oldAPI := githubWebBase, githubAPIBase
 	githubWebBase, githubAPIBase = srv.URL, srv.URL
@@ -235,7 +405,20 @@ func TestPackRepoLayoutRoundTrip(t *testing.T) {
 	if out != dir {
 		t.Fatalf("output dir = %q, want %q", out, dir)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "manifest.json")); err != nil {		t.Fatalf("manifest at repo root: %v", err)	}	if _, err := os.Stat(filepath.Join(dir, "server", "plugin.go")); err != nil {		t.Fatalf("backend dir: %v", err)	}	if _, err := os.Stat(filepath.Join(dir, "admin", "pages", "demo", "index.tsx")); err != nil {		t.Fatalf("frontend pages: %v", err)	}	if _, err := os.Stat(filepath.Join(dir, "admin", "locales", "en.json")); err != nil {		t.Fatalf("locale fragment: %v", err)	}	// Non-empty output dir is rejected.	if _, err := Pack(PackOptions{Host: src.Host, PluginID: "demo", OutputDir: dir}); err == nil {
+	if _, err := os.Stat(filepath.Join(dir, "manifest.json")); err != nil {
+		t.Fatalf("manifest at repo root: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "server", "plugin.go")); err != nil {
+		t.Fatalf("backend dir: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "admin", "pages", "demo", "index.tsx")); err != nil {
+		t.Fatalf("frontend pages: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "admin", "locales", "en.json")); err != nil {
+		t.Fatalf("locale fragment: %v", err)
+	}
+	// Non-empty output dir is rejected.
+	if _, err := Pack(PackOptions{Host: src.Host, PluginID: "demo", OutputDir: dir}); err == nil {
 		t.Fatal("want error for non-empty output dir")
 	}
 
@@ -275,9 +458,128 @@ func TestPackRepoLayoutRoundTrip(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dst.Host.BackendRoot, "plugins", "demo", "plugin.go")); err != nil {
 		t.Fatalf("plugin.go: %v", err)
 	}
-	en, _ := os.ReadFile(filepath.Join(dst.Host.RepoRoot, "frontend", "admin", "src", "locales", "en.json"))
+	en, _ := os.ReadFile(filepath.Join(dst.Host.RepoRoot, "admin", "src", "locales", "en.json"))
 	if !strings.Contains(string(en), `"demo"`) || !strings.Contains(string(en), "hello") {
 		t.Fatalf("en locale missing demo: %s", en)
+	}
+}
+
+func TestMultiHostRepoRefFormat(t *testing.T) {
+	ref := RepoRef{Host: "gitlab.com", Owner: "acme", Repo: "notice", Ref: "v1.0.0"}
+	if got, want := ref.String(), "https://gitlab.com/acme/notice@v1.0.0"; got != want {
+		t.Fatalf("String() = %q, want %q", got, want)
+	}
+	if got, want := ref.CloneURL(), "https://gitlab.com/acme/notice.git"; got != want {
+		t.Fatalf("CloneURL() = %q, want %q", got, want)
+	}
+	if got, want := ref.ArchiveURL(""), "https://gitlab.com/api/v4/projects/acme%2Fnotice/repository/archive.zip?sha=v1.0.0"; got != want {
+		t.Fatalf("gitlab ArchiveURL() = %q, want %q", got, want)
+	}
+	parsed, err := ParseRepoRef(ref.String(), "")
+	if err != nil || parsed != ref {
+		t.Fatalf("ParseRepoRef(String()) = %+v, %v; want %+v", parsed, err, ref)
+	}
+	gh := RepoRef{Owner: "dragzer", Repo: "notice"}
+	if got, want := gh.String(), "dragzer/notice"; got != want {
+		t.Fatalf("GitHub String() = %q, want %q", got, want)
+	}
+	if got, want := gh.CloneURL(), "https://github.com/dragzer/notice.git"; got != want {
+		t.Fatalf("GitHub CloneURL() = %q, want %q", got, want)
+	}
+}
+
+func TestNormalizeCloneURL(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"dragzer/notice", "https://github.com/dragzer/notice"},
+		{"gitlab.com/acme/notice", "https://gitlab.com/acme/notice"},
+		{"https://gitee.com/acme/notice.git", "https://gitee.com/acme/notice.git"},
+		{"git@git.example.com:acme/notice.git", "git@git.example.com:acme/notice.git"},
+	}
+	for _, tc := range cases {
+		if got := NormalizeCloneURL(tc.in); got != tc.want {
+			t.Fatalf("NormalizeCloneURL(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestDownloadRepoGitAndAssemble(t *testing.T) {
+	tmp := t.TempDir()
+	src := filepath.Join(tmp, "src")
+	mustMkdir(t, src)
+	mustWrite(t, filepath.Join(src, "manifest.json"), `{
+  "id": "notice",
+  "name": "Notice",
+  "version": "0.1.0",
+  "dependsOn": ["system"],
+  "engineRange": ">=1.0.0 <2.0.0",
+	"components": ["/system/notice/index"]
+}
+`+"\n")
+	mustMkdir(t, filepath.Join(src, "server"))
+	mustWrite(t, filepath.Join(src, "server", "plugin.go"), "package notice\n")
+	mustMkdir(t, filepath.Join(src, "admin", "pages", "system", "notice"))
+	mustWrite(t, filepath.Join(src, "admin", "pages", "system", "notice", "index.tsx"), "export function NoticePage() { return null }\n")
+	gitRun := func(dir string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(),
+			"GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@example.com",
+			"GIT_COMMITTER_NAME=test", "GIT_COMMITTER_EMAIL=test@example.com")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	gitRun(src, "init", "-q", "-b", "main")
+	gitRun(src, "add", "manifest.json", "server", "admin")
+	gitRun(src, "commit", "-q", "-m", "init")
+	sha := gitRun(src, "rev-parse", "HEAD")
+	bare := filepath.Join(tmp, "acme-notice.git")
+	gitRun(tmp, "clone", "--bare", "-q", src, bare)
+
+	old := gitRemoteForRef
+	gitRemoteForRef = func(r RepoRef) string {
+		if r.Host != "git.example.com" || r.Owner != "acme" || r.Repo != "notice" {
+			t.Fatalf("unexpected repo ref %+v", r)
+		}
+		return bare
+	}
+	t.Cleanup(func() { gitRemoteForRef = old })
+
+	for _, wantRef := range []string{"main", sha} {
+		dest := filepath.Join(t.TempDir(), "src.zip")
+		ref := RepoRef{Host: "git.example.com", Owner: "acme", Repo: "notice", Ref: wantRef}
+		if err := DownloadRepoArchive(t.Context(), ref, "tok", dest); err != nil {
+			t.Fatalf("download %s: %v", wantRef, err)
+		}
+		zr, err := zip.OpenReader(dest)
+		if err != nil {
+			t.Fatalf("open zip: %v", err)
+		}
+		found := false
+		for _, f := range zr.File {
+			if strings.HasPrefix(f.Name, "repo/.git") {
+				t.Fatalf("git metadata leaked into archive: %s", f.Name)
+			}
+			if f.Name == "repo/manifest.json" {
+				found = true
+			}
+		}
+		zr.Close()
+		if !found {
+			t.Fatalf("manifest.json missing for %s", wantRef)
+		}
+	}
+
+	host := newCleanHost(t)
+	res, err := Assemble(AssembleOptions{Host: host.Host, Repo: "https://git.example.com/acme/notice"})
+	if err != nil {
+		t.Fatalf("assemble from non-GitHub host: %v", err)
+	}
+	if res.Manifest.ID != "notice" {
+		t.Fatalf("manifest id = %q, want notice", res.Manifest.ID)
 	}
 }
 
@@ -288,7 +590,14 @@ type testHost struct {
 }
 
 // newPluginHost builds a host tree containing an assembled "demo" plugin.
-func newPluginHost(t *testing.T) testHost {	t.Helper()	repo := t.TempDir()	backend := filepath.Join(repo, "server")	pluginDir := filepath.Join(backend, "plugins", "demo")	mustMkdir(t, pluginDir)	mustMkdir(t, filepath.Join(backend, "plugins", "all"))	mustMkdir(t, filepath.Join(backend, "plugins", "system"))
+func newPluginHost(t *testing.T) testHost {
+	t.Helper()
+	repo := t.TempDir()
+	backend := filepath.Join(repo, "server")
+	pluginDir := filepath.Join(backend, "plugins", "demo")
+	mustMkdir(t, pluginDir)
+	mustMkdir(t, filepath.Join(backend, "plugins", "all"))
+	mustMkdir(t, filepath.Join(backend, "plugins", "system"))
 	mustWrite(t, filepath.Join(backend, "plugins", "system", "plugin.go"), "package system\n")
 	mustWrite(t, filepath.Join(backend, "plugins", "all", "all.go"), cleanAllGo)
 	mustWrite(t, filepath.Join(pluginDir, "plugin.go"), "package demo\n")
@@ -298,7 +607,21 @@ func newPluginHost(t *testing.T) testHost {	t.Helper()	repo := t.TempDir()	backe
   "version": "0.1.0",
   "dependsOn": ["system"],
   "engineRange": ">=1.0.0 <2.0.0",
-  "components": ["/demo/index"]}`)	pageDir := filepath.Join(repo, "admin", "src", "pages", "demo")	mustMkdir(t, pageDir)	mustWrite(t, filepath.Join(pageDir, "index.tsx"), "export function DemoPage() { return null }\n")	routerDir := filepath.Join(repo, "admin", "src", "router")	mustMkdir(t, routerDir)	mustWrite(t, filepath.Join(routerDir, "page-map.tsx"), "export const pageMap = {\n  '/profile/index': null,\n};\n")	mustWrite(t, filepath.Join(routerDir, "page-map.test.tsx"), "const backendComponents=['/system/user/index'];\n")	locDir := filepath.Join(repo, "admin", "src", "locales")	mustMkdir(t, locDir)	mustWrite(t, filepath.Join(locDir, "en.json"), `{  "pages": {    "demo": {
+  "components": ["/demo/index"]
+}
+`)
+	pageDir := filepath.Join(repo, "admin", "src", "pages", "demo")
+	mustMkdir(t, pageDir)
+	mustWrite(t, filepath.Join(pageDir, "index.tsx"), "export function DemoPage() { return null }\n")
+	routerDir := filepath.Join(repo, "admin", "src", "router")
+	mustMkdir(t, routerDir)
+	mustWrite(t, filepath.Join(routerDir, "page-map.tsx"), "export const pageMap = {\n  '/profile/index': null,\n};\n")
+	mustWrite(t, filepath.Join(routerDir, "page-map.test.tsx"), "const backendComponents=['/system/user/index'];\n")
+	locDir := filepath.Join(repo, "admin", "src", "locales")
+	mustMkdir(t, locDir)
+	mustWrite(t, filepath.Join(locDir, "en.json"), `{
+  "pages": {
+    "demo": {
       "title": "Demo",
       "intro": "hello"
     }
@@ -318,7 +641,24 @@ func newPluginHost(t *testing.T) testHost {	t.Helper()	repo := t.TempDir()	backe
 }
 
 // newCleanHost builds a host tree with no demo plugin installed.
-func newCleanHost(t *testing.T) testHost {	t.Helper()	repo := t.TempDir()	backend := filepath.Join(repo, "server")	mustMkdir(t, filepath.Join(backend, "plugins", "all"))	mustMkdir(t, filepath.Join(backend, "plugins", "system"))	mustWrite(t, filepath.Join(backend, "plugins", "system", "plugin.go"), "package system\n")	mustWrite(t, filepath.Join(backend, "plugins", "all", "all.go"), cleanAllGo)	mustMkdir(t, filepath.Join(repo, "admin", "src", "pages"))	routerDir := filepath.Join(repo, "admin", "src", "router")	mustMkdir(t, routerDir)	mustWrite(t, filepath.Join(routerDir, "page-map.tsx"), "export const pageMap = {\n  '/profile/index': null,\n};\n")	mustWrite(t, filepath.Join(routerDir, "page-map.test.tsx"), "const backendComponents=['/system/user/index'];\n")	locDir := filepath.Join(repo, "admin", "src", "locales")	mustMkdir(t, locDir)	mustWrite(t, filepath.Join(locDir, "en.json"), `{  "pages": {    "legacy": {
+func newCleanHost(t *testing.T) testHost {
+	t.Helper()
+	repo := t.TempDir()
+	backend := filepath.Join(repo, "server")
+	mustMkdir(t, filepath.Join(backend, "plugins", "all"))
+	mustMkdir(t, filepath.Join(backend, "plugins", "system"))
+	mustWrite(t, filepath.Join(backend, "plugins", "system", "plugin.go"), "package system\n")
+	mustWrite(t, filepath.Join(backend, "plugins", "all", "all.go"), cleanAllGo)
+	mustMkdir(t, filepath.Join(repo, "admin", "src", "pages"))
+	routerDir := filepath.Join(repo, "admin", "src", "router")
+	mustMkdir(t, routerDir)
+	mustWrite(t, filepath.Join(routerDir, "page-map.tsx"), "export const pageMap = {\n  '/profile/index': null,\n};\n")
+	mustWrite(t, filepath.Join(routerDir, "page-map.test.tsx"), "const backendComponents=['/system/user/index'];\n")
+	locDir := filepath.Join(repo, "admin", "src", "locales")
+	mustMkdir(t, locDir)
+	mustWrite(t, filepath.Join(locDir, "en.json"), `{
+  "pages": {
+    "legacy": {
       "title": "Legacy"
     }
   }
@@ -335,7 +675,15 @@ func newCleanHost(t *testing.T) testHost {	t.Helper()	repo := t.TempDir()	backen
 	return testHost{Host: HostPaths{RepoRoot: repo, BackendRoot: backend}}
 }
 
-const cleanAllGo = `package allimport (	"dragz-admin/server/internal/plugin"	"dragz-admin/server/plugins/system")func All() []plugin.Plugin {	return []plugin.Plugin{
+const cleanAllGo = `package all
+
+import (
+	"dragz-admin/server/internal/plugin"
+	"dragz-admin/server/plugins/system"
+)
+
+func All() []plugin.Plugin {
+	return []plugin.Plugin{
 		system.Plugin{},
 		// scaffold:insert
 	}

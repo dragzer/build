@@ -1,7 +1,14 @@
 // Command dzb is the standalone build CLI for the dragzer repository
 // family. It assembles plugin repositories into a system checkout, validates
 // plugin repositories, packs delivery zips, scaffolds new plugins, checks
-// contracts/locks, and generates/compares per-edition OpenAPI golden files.//// It never imports the host module; it talks to a system checkout through// files (server/contracts/*.json, plugins/all/all.go, page-map.tsx, ...).package mainimport (	"bytes"
+// contracts/locks, and generates/compares per-edition OpenAPI golden files.
+//
+// It never imports the host module; it talks to a system checkout through
+// files (server/contracts/*.json, plugins/all/all.go, page-map.tsx, ...).
+package main
+
+import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -118,7 +125,16 @@ func resolveHost(workspace string) (pluginpkg.HostPaths, error) {
 		return pluginpkg.ResolveHostPaths("")
 	}
 	abs, err := filepath.Abs(workspace)
-	if err != nil {		return pluginpkg.HostPaths{}, err	}	backend := filepath.Join(abs, "server")	if _, err := os.Stat(filepath.Join(backend, "plugins", "all", "all.go")); err != nil {		return pluginpkg.HostPaths{}, fmt.Errorf("workspace %s is not a system tree (missing server/plugins/all/all.go)", abs)	}	return pluginpkg.HostPaths{RepoRoot: abs, BackendRoot: backend}, nil}
+	if err != nil {
+		return pluginpkg.HostPaths{}, err
+	}
+	backend := filepath.Join(abs, "server")
+	if _, err := os.Stat(filepath.Join(backend, "plugins", "all", "all.go")); err != nil {
+		return pluginpkg.HostPaths{}, fmt.Errorf("workspace %s is not a system tree (missing server/plugins/all/all.go)", abs)
+	}
+	return pluginpkg.HostPaths{RepoRoot: abs, BackendRoot: backend}, nil
+}
+
 func cmdStaging(args []string) error {
 	fs := newFlagSet("staging")
 	system := fs.String("system", defaultSystemDir(), "system checkout to export")
@@ -151,16 +167,16 @@ func cmdStaging(args []string) error {
 
 func cmdAssemble(args []string) error {
 	fs := newFlagSet("assemble")
-	workspace := fs.String("workspace", "", "staging/workspace root (contains backend/); defaults to the enclosing system checkout")
+	workspace := fs.String("workspace", "", "staging/workspace root (contains server/); defaults to the enclosing system checkout")
 	systemDir := fs.String("system", "", "system checkout to export into -workspace when the workspace does not exist yet")
 	systemRef := fs.String("system-ref", "", "git commit/tag for -system export (default: working tree copy)")
 	zipPath := fs.String("zip", "", "plugin delivery zip")
-	repo := fs.String("repo", "", "GitHub repository URL or owner/repo")
+	repo := fs.String("repo", "", "Git repository URL (any host) or GitHub owner/repo")
 	ref := fs.String("ref", "", "branch/tag/commit for -repo")
 	dir := fs.String("dir", "", "local plugin workspace directory")
 	subdir := fs.String("subdir", "", "subdirectory holding manifest.json")
-	token := fs.String("token", "", "GitHub token (default: $GITHUB_TOKEN or $GH_TOKEN)")
-	force := fs.Bool("force", false, "overwrite existing plugin sources/frontend pages")
+	token := fs.String("token", "", "Git token for private repositories (default: $DZB_TOKEN, $GITHUB_TOKEN or $GH_TOKEN)")
+	force := fs.Bool("force", false, "overwrite existing plugin sources/admin pages")
 	includeTests := fs.Bool("include-tests", false, "keep *_test.go files when copying the plugin backend")
 	syncDeps := fs.Bool("sync-deps", false, "install missing Go/npm dependencies declared in manifest.json")
 	withDeps := fs.Bool("with-deps", false, "fetch missing dependency plugins declared in manifest.json dependsOnRepos")
@@ -177,7 +193,14 @@ func cmdAssemble(args []string) error {
 	}
 	if fs.NArg() > 0 {
 		return fmt.Errorf("unexpected arguments: %v", fs.Args())
-	}	ws := strings.TrimSpace(*workspace)	if ws != "" {		if _, err := os.Stat(filepath.Join(ws, "server", "plugins", "all", "all.go")); os.IsNotExist(err) && strings.TrimSpace(*systemDir) != "" {			if err := pluginpkg.CreateStaging(pluginpkg.StagingOptions{				SystemDir: *systemDir, Ref: *systemRef, Dest: ws, Force: *force,			}); err != nil {				return err
+	}
+	ws := strings.TrimSpace(*workspace)
+	if ws != "" {
+		if _, err := os.Stat(filepath.Join(ws, "server", "plugins", "all", "all.go")); os.IsNotExist(err) && strings.TrimSpace(*systemDir) != "" {
+			if err := pluginpkg.CreateStaging(pluginpkg.StagingOptions{
+				SystemDir: *systemDir, Ref: *systemRef, Dest: ws, Force: *force,
+			}); err != nil {
+				return err
 			}
 		}
 	}
@@ -190,11 +213,11 @@ func cmdAssemble(args []string) error {
 		return err
 	}
 	tok := strings.TrimSpace(*token)
-	if tok == "" {
-		tok = strings.TrimSpace(os.Getenv("GITHUB_TOKEN"))
-	}
-	if tok == "" {
-		tok = strings.TrimSpace(os.Getenv("GH_TOKEN"))
+	for _, env := range []string{"DZB_TOKEN", "GITHUB_TOKEN", "GH_TOKEN"} {
+		if tok != "" {
+			break
+		}
+		tok = strings.TrimSpace(os.Getenv(env))
 	}
 	res, err := pluginpkg.Assemble(pluginpkg.AssembleOptions{
 		Host:          host,
@@ -235,7 +258,14 @@ func defaultSystemDir() string {
 	return "."
 }
 
-func cmdValidate(args []string) error {	fs := newFlagSet("validate")	dir := fs.String("dir", ".", "plugin repository directory")	system := fs.String("system", defaultSystemDir(), "target system checkout (its server/contracts/engine.json is authoritative)")	fs.Usage = func() { fmt.Fprintln(os.Stderr, "usage: dzb validate -dir PLUGIN_DIR -system SYSTEM_DIR") }	if err := fs.Parse(args); err != nil {		return err	}
+func cmdValidate(args []string) error {
+	fs := newFlagSet("validate")
+	dir := fs.String("dir", ".", "plugin repository directory")
+	system := fs.String("system", defaultSystemDir(), "target system checkout (its server/contracts/engine.json is authoritative)")
+	fs.Usage = func() { fmt.Fprintln(os.Stderr, "usage: dzb validate -dir PLUGIN_DIR -system SYSTEM_DIR") }
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
 	manifest, err := pluginpkg.ValidatePluginDir(*dir, *system)
 	if err != nil {
 		return err
@@ -403,7 +433,7 @@ func cmdLock(args []string) error {
 	out := fs.String("out", "release.lock.json", "output lock file")
 	update := fs.Bool("update", false, "overwrite an existing lock file")
 	buildDir := fs.String("build-dir", "", "build repository directory (for commit metadata)")
-	token := fs.String("token", "", "GitHub token for private repositories")
+	token := fs.String("token", "", "Git token for private repositories (default: $DZB_TOKEN, $GITHUB_TOKEN or $GH_TOKEN)")
 	workDir := fs.String("work-dir", "", "parent directory for the temporary staging tree")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: dzb lock -edition editions/full.yaml -system-dir SYSTEM_DIR -out release.lock.json [-update]")
@@ -425,6 +455,13 @@ func cmdLock(args []string) error {
 	if err != nil {
 		return err
 	}
+	tok := strings.TrimSpace(*token)
+	for _, env := range []string{"DZB_TOKEN", "GITHUB_TOKEN", "GH_TOKEN"} {
+		if tok != "" {
+			break
+		}
+		tok = strings.TrimSpace(os.Getenv(env))
+	}
 	buildCommit := ""
 	if strings.TrimSpace(*buildDir) != "" {
 		if o, err := exec.Command("git", "-C", *buildDir, "rev-parse", "HEAD").Output(); err == nil {
@@ -439,7 +476,7 @@ func cmdLock(args []string) error {
 		PluginRefs:  pluginRefs,
 		BuildDir:    *buildDir,
 		BuildCommit: buildCommit,
-		Token:       *token,
+		Token:       tok,
 		WorkDir:     *workDir,
 	})
 	if err != nil {
@@ -501,7 +538,14 @@ func cmdGenOpenAPI(args []string) error {
 	}
 	tmpPath := tmp.Name()
 	_ = tmp.Close()
-	defer os.Remove(tmpPath)	cmd := exec.Command("go", "run", "./cmd/gen-api", "-out", tmpPath)	cmd.Dir = filepath.Join(*workspace, "server")	cmd.Env = os.Environ()	var stdout, stderr bytes.Buffer	cmd.Stdout = &stdout	cmd.Stderr = &stderr
+	defer os.Remove(tmpPath)
+
+	cmd := exec.Command("go", "run", "./cmd/gen-api", "-out", tmpPath)
+	cmd.Dir = filepath.Join(*workspace, "server")
+	cmd.Env = os.Environ()
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("go run ./cmd/gen-api: %w: %s", err, strings.TrimSpace(stderr.String()+stdout.String()))
 	}

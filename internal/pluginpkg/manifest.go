@@ -33,15 +33,15 @@ type Manifest struct {
 	Version               string   `json:"version"`
 	Description           string   `json:"description,omitempty"`
 	DependsOn             []string `json:"dependsOn,omitempty"`
-	// DependsOnRepos maps a plugin id from DependsOn to the GitHub repository
-	// that delivers it, optionally with "#subdir" for monorepos, e.g.
-	// "https://github.com/acme/dragz-plugin-notice#plugins/notice".
+	// DependsOnRepos maps a plugin id from DependsOn to the Git repository
+	// that delivers it (any host/organisation), optionally with "#subdir" for
+	// monorepos, e.g. "https://gitlab.com/acme/dragz-plugin-notice#plugins/notice".
 	DependsOnRepos map[string]string `json:"dependsOnRepos,omitempty"`
 	// GoRequires lists third-party Go modules as "module@version"; assemble
-	// checks them against the host backend/go.mod.
+	// checks them against the host server/go.mod.
 	GoRequires []string `json:"goRequires,omitempty"`
 	// NpmDependencies lists extra admin npm packages as name → version range;
-	// assemble checks them against frontend/admin/package.json.
+	// assemble checks them against admin/package.json.
 	NpmDependencies map[string]string `json:"npmDependencies,omitempty"`
 	// EngineRange is a space-separated list of constraints against
 	// engineVersion, e.g. ">=1.0.0 <2.0.0". Empty means the contract's

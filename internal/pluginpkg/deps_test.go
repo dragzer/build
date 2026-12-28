@@ -25,7 +25,9 @@ func validBaseManifest() Manifest {
 func TestManifestDependencyValidation(t *testing.T) {
 	ok := validBaseManifest()
 	ok.DependsOn = []string{"system", "notice"}
-	ok.DependsOnRepos = map[string]string{"notice": "acme/dragz-plugin-notice#plugins/notice"}
+	ok.DependsOnRepos = map[string]string{
+		"notice": "https://gitlab.com/acme/dragz-plugin-notice#plugins/notice",
+	}
 	ok.GoRequires = []string{"github.com/foo/bar@v1.2.3", "example.com/mod@v0.0.0-20240701034025-d67f41855da4"}
 	ok.NpmDependencies = map[string]string{"dayjs": "^1.11.0", "@scope/pkg": ">=1.0.0 <2.0.0"}
 	if err := ok.Validate(); err != nil {
@@ -48,7 +50,7 @@ func TestManifestDependencyValidation(t *testing.T) {
 		}, "must also be listed in dependsOn"},
 		{"dependsOnRepos bad repo", func(m *Manifest) {
 			m.DependsOn = []string{"system", "notice"}
-			m.DependsOnRepos = map[string]string{"notice": "https://gitlab.com/acme/notice"}
+			m.DependsOnRepos = map[string]string{"notice": "https://gitlab.com/acme"}
 		}, "dependsOnRepos"},
 		{"dependsOnRepos bad subdir", func(m *Manifest) {
 			m.DependsOn = []string{"system", "notice"}
@@ -78,7 +80,14 @@ func TestManifestDependencyValidation(t *testing.T) {
 		})
 	}
 }
-func TestMissingGoRequires(t *testing.T) {	backend := t.TempDir()	mustWrite(t, filepath.Join(backend, "go.mod"), `module dragz-admin/servergo 1.26.0require (
+
+func TestMissingGoRequires(t *testing.T) {
+	backend := t.TempDir()
+	mustWrite(t, filepath.Join(backend, "go.mod"), `module dragz-admin/server
+
+go 1.26.0
+
+require (
 	github.com/foo/bar v1.2.3
 	github.com/old/mod v0.9.0
 )
@@ -99,7 +108,14 @@ func TestMissingGoRequires(t *testing.T) {	backend := t.TempDir()	mustWrite(t, f
 	}
 }
 
-func TestEnsureGoRequires(t *testing.T) {	backend := t.TempDir()	goMod := filepath.Join(backend, "go.mod")	mustWrite(t, goMod, "module dragz-admin/server\n\ngo 1.26.0\n\nrequire (\n\tgithub.com/foo/bar v1.2.3\n)\n")	// Without sync: error lists the module and the exact command.	err := ensureGoRequires(t.Context(), backend, []string{"github.com/new/mod@v1.5.0"}, false)	if err == nil || !strings.Contains(err.Error(), "github.com/new/mod@v1.5.0") || !strings.Contains(err.Error(), "-sync-deps") {
+func TestEnsureGoRequires(t *testing.T) {
+	backend := t.TempDir()
+	goMod := filepath.Join(backend, "go.mod")
+	mustWrite(t, goMod, "module dragz-admin/server\n\ngo 1.26.0\n\nrequire (\n\tgithub.com/foo/bar v1.2.3\n)\n")
+
+	// Without sync: error lists the module and the exact command.
+	err := ensureGoRequires(t.Context(), backend, []string{"github.com/new/mod@v1.5.0"}, false)
+	if err == nil || !strings.Contains(err.Error(), "github.com/new/mod@v1.5.0") || !strings.Contains(err.Error(), "-sync-deps") {
 		t.Fatalf("want missing module error, got %v", err)
 	}
 
@@ -127,7 +143,14 @@ func TestEnsureGoRequires(t *testing.T) {	backend := t.TempDir()	goMod := filepa
 		t.Fatalf("runner args = %v", gotArgs)
 	}
 }
-func TestEnsureNpmDependencies(t *testing.T) {	repo := t.TempDir()	adminDir := filepath.Join(repo, "admin")	pkgPath := filepath.Join(adminDir, "package.json")	mustWrite(t, pkgPath, `{  "name": "admin",  "dependencies": {
+
+func TestEnsureNpmDependencies(t *testing.T) {
+	repo := t.TempDir()
+	adminDir := filepath.Join(repo, "admin")
+	pkgPath := filepath.Join(adminDir, "package.json")
+	mustWrite(t, pkgPath, `{
+  "name": "admin",
+  "dependencies": {
     "antd": "^6.6.1",
     "dayjs": "^1.11.23"
   },
@@ -197,7 +220,21 @@ func TestAssembleRejectsNestedModuleFiles(t *testing.T) {
 	zipBody := buildRepoZip(t, "demo-main", map[string]string{
 		"manifest.json": `{
   "id": "demo", "name": "Demo", "version": "0.1.0",
-  "engineRange": ">=1.0.0 <2.0.0", "components": ["/demo/index"]}`,		"server/go.mod":                "module demo\n",		"server/plugin.go":             "package demo\n",		"admin/pages/demo/index.tsx": "export function DemoPage() { return null }\n",	})	serveRepoZip(t, zipBody)	host := newCleanHost(t)	_, err := Assemble(AssembleOptions{Host: host.Host, Repo: "acme/demo"})	if err == nil || !strings.Contains(err.Error(), "server/go.mod is not allowed") || !strings.Contains(err.Error(), "goRequires") {		t.Fatalf("want nested go.mod rejection, got %v", err)	}	// Pack must reject the same layout in the host tree.
+  "engineRange": ">=1.0.0 <2.0.0", "components": ["/demo/index"]
+}
+`,
+		"server/go.mod":                "module demo\n",
+		"server/plugin.go":             "package demo\n",
+		"admin/pages/demo/index.tsx": "export function DemoPage() { return null }\n",
+	})
+	serveRepoZip(t, zipBody)
+	host := newCleanHost(t)
+	_, err := Assemble(AssembleOptions{Host: host.Host, Repo: "acme/demo"})
+	if err == nil || !strings.Contains(err.Error(), "server/go.mod is not allowed") || !strings.Contains(err.Error(), "goRequires") {
+		t.Fatalf("want nested go.mod rejection, got %v", err)
+	}
+
+	// Pack must reject the same layout in the host tree.
 	host2 := newPluginHost(t)
 	mustWrite(t, filepath.Join(host2.Host.BackendRoot, "plugins", "demo", "go.mod"), "module demo\n")
 	if _, err := Pack(PackOptions{Host: host2.Host, PluginID: "demo", OutputDir: filepath.Join(t.TempDir(), "out")}); err == nil || !strings.Contains(err.Error(), "go.mod is not allowed") {
@@ -212,7 +249,20 @@ func TestAssembleMissingThirdPartyDeps(t *testing.T) {
   "goRequires": ["github.com/new/mod@v1.5.0"],
   "npmDependencies": {"some-lib": "^2.1.0"}
 }
-`	zipBody := buildRepoZip(t, "demo-main", map[string]string{		"manifest.json":                 manifest,		"server/plugin.go":             "package demo\n",		"admin/pages/demo/index.tsx": "export function DemoPage() { return null }\n",	})	serveRepoZip(t, zipBody)	host := newCleanHost(t)	mustWrite(t, filepath.Join(host.Host.BackendRoot, "go.mod"), "module dragz-admin/server\n\ngo 1.26.0\n")	mustWrite(t, filepath.Join(host.Host.RepoRoot, "admin", "package.json"), `{  "name": "admin",  "dependencies": {}}`)
+`
+	zipBody := buildRepoZip(t, "demo-main", map[string]string{
+		"manifest.json":                 manifest,
+		"server/plugin.go":             "package demo\n",
+		"admin/pages/demo/index.tsx": "export function DemoPage() { return null }\n",
+	})
+	serveRepoZip(t, zipBody)
+	host := newCleanHost(t)
+	mustWrite(t, filepath.Join(host.Host.BackendRoot, "go.mod"), "module dragz-admin/server\n\ngo 1.26.0\n")
+	mustWrite(t, filepath.Join(host.Host.RepoRoot, "admin", "package.json"), `{
+  "name": "admin",
+  "dependencies": {}
+}
+`)
 
 	// Missing Go module fails before the plugin is copied.
 	_, err := Assemble(AssembleOptions{Host: host.Host, Repo: "acme/demo"})
@@ -221,7 +271,14 @@ func TestAssembleMissingThirdPartyDeps(t *testing.T) {
 	}
 	if _, statErr := os.Stat(filepath.Join(host.Host.BackendRoot, "plugins", "demo")); !os.IsNotExist(statErr) {
 		t.Fatalf("plugin must not be copied on dependency failure, stat err=%v", statErr)
-	}	// Satisfy Go, then hit the missing npm package.	mustWrite(t, filepath.Join(host.Host.BackendRoot, "go.mod"), "module dragz-admin/server\n\ngo 1.26.0\n\nrequire (\n\tgithub.com/new/mod v1.5.0\n)\n")	_, err = Assemble(AssembleOptions{Host: host.Host, Repo: "acme/demo"})	if err == nil || !strings.Contains(err.Error(), "some-lib@^2.1.0") || !strings.Contains(err.Error(), "npm install") {		t.Fatalf("want missing npm package error, got %v", err)	}
+	}
+
+	// Satisfy Go, then hit the missing npm package.
+	mustWrite(t, filepath.Join(host.Host.BackendRoot, "go.mod"), "module dragz-admin/server\n\ngo 1.26.0\n\nrequire (\n\tgithub.com/new/mod v1.5.0\n)\n")
+	_, err = Assemble(AssembleOptions{Host: host.Host, Repo: "acme/demo"})
+	if err == nil || !strings.Contains(err.Error(), "some-lib@^2.1.0") || !strings.Contains(err.Error(), "npm install") {
+		t.Fatalf("want missing npm package error, got %v", err)
+	}
 	if _, statErr := os.Stat(filepath.Join(host.Host.BackendRoot, "plugins", "demo")); !os.IsNotExist(statErr) {
 		t.Fatalf("plugin must not be copied on npm dependency failure, stat err=%v", statErr)
 	}
@@ -240,7 +297,14 @@ func TestAssembleMissingThirdPartyDeps(t *testing.T) {
 	if _, err := Assemble(AssembleOptions{Host: host.Host, Repo: "acme/demo", SyncDeps: true}); err != nil {
 		t.Fatalf("assemble with sync-deps: %v", err)
 	}
-	if calls != 1 {		t.Fatalf("npm install calls = %d, want 1", calls)	}	pkgRaw, _ := os.ReadFile(filepath.Join(host.Host.RepoRoot, "admin", "package.json"))	if !strings.Contains(string(pkgRaw), `"some-lib": "^2.1.0"`) {		t.Fatalf("npm dependency not merged:\n%s", pkgRaw)	}	if _, err := os.Stat(filepath.Join(host.Host.BackendRoot, "plugins", "demo", "plugin.go")); err != nil {
+	if calls != 1 {
+		t.Fatalf("npm install calls = %d, want 1", calls)
+	}
+	pkgRaw, _ := os.ReadFile(filepath.Join(host.Host.RepoRoot, "admin", "package.json"))
+	if !strings.Contains(string(pkgRaw), `"some-lib": "^2.1.0"`) {
+		t.Fatalf("npm dependency not merged:\n%s", pkgRaw)
+	}
+	if _, err := os.Stat(filepath.Join(host.Host.BackendRoot, "plugins", "demo", "plugin.go")); err != nil {
 		t.Fatalf("plugin not installed: %v", err)
 	}
 }
@@ -251,9 +315,27 @@ func TestAssembleWithDeps(t *testing.T) {
   "id": "root", "name": "Root", "version": "0.1.0",
   "dependsOn": ["system", "dep"],
   "dependsOnRepos": {"dep": "acme/dep-plugin"},
-  "engineRange": ">=1.0.0 <2.0.0", "components": ["/root/index"]}`,		"server/plugin.go":             "package root\n",		"admin/pages/root/index.tsx": "export function RootPage() { return null }\n",		"admin/locales/en.json":      `{"pages":{"root":{"title":"Root"}}}` + "\n",	})	depZip := buildRepoZip(t, "dep-plugin-main", map[string]string{		"manifest.json": `{  "id": "dep", "name": "Dep", "version": "0.1.0",
+  "engineRange": ">=1.0.0 <2.0.0", "components": ["/root/index"]
+}
+`,
+		"server/plugin.go":             "package root\n",
+		"admin/pages/root/index.tsx": "export function RootPage() { return null }\n",
+		"admin/locales/en.json":      `{"pages":{"root":{"title":"Root"}}}` + "\n",
+	})
+	depZip := buildRepoZip(t, "dep-plugin-main", map[string]string{
+		"manifest.json": `{
+  "id": "dep", "name": "Dep", "version": "0.1.0",
   "dependsOn": ["system"],
-  "engineRange": ">=1.0.0 <2.0.0", "components": ["/dep/index"]}`,		"server/plugin.go":            "package dep\n",		"admin/pages/dep/index.tsx": "export function DepPage() { return null }\n",		"admin/locales/en.json":     `{"pages":{"dep":{"title":"Dep"}}}` + "\n",	})	serveRepoMap(t, map[string][]byte{		"/acme/root-plugin/archive/HEAD.zip": rootZip,		"/acme/dep-plugin/archive/HEAD.zip":  depZip,
+  "engineRange": ">=1.0.0 <2.0.0", "components": ["/dep/index"]
+}
+`,
+		"server/plugin.go":            "package dep\n",
+		"admin/pages/dep/index.tsx": "export function DepPage() { return null }\n",
+		"admin/locales/en.json":     `{"pages":{"dep":{"title":"Dep"}}}` + "\n",
+	})
+	serveRepoMap(t, map[string][]byte{
+		"/acme/root-plugin/archive/HEAD.zip": rootZip,
+		"/acme/dep-plugin/archive/HEAD.zip":  depZip,
 	})
 
 	host := newCleanHost(t)
@@ -282,17 +364,40 @@ func TestAssembleWithDeps(t *testing.T) {
 		}
 	}
 	allGo, _ := os.ReadFile(filepath.Join(host.Host.BackendRoot, "plugins", "all", "all.go"))
-	if !strings.Contains(string(allGo), "dep.Plugin{}") || !strings.Contains(string(allGo), "root.Plugin{}") {		t.Fatalf("all.go missing registrations:\n%s", allGo)	}	pm, _ := os.ReadFile(filepath.Join(host.Host.RepoRoot, "admin", "src", "router", "page-map.tsx"))	if !strings.Contains(string(pm), "'/dep/index'") || !strings.Contains(string(pm), "'/root/index'") {		t.Fatalf("page-map missing entries:\n%s", pm)	}}
+	if !strings.Contains(string(allGo), "dep.Plugin{}") || !strings.Contains(string(allGo), "root.Plugin{}") {
+		t.Fatalf("all.go missing registrations:\n%s", allGo)
+	}
+	pm, _ := os.ReadFile(filepath.Join(host.Host.RepoRoot, "admin", "src", "router", "page-map.tsx"))
+	if !strings.Contains(string(pm), "'/dep/index'") || !strings.Contains(string(pm), "'/root/index'") {
+		t.Fatalf("page-map missing entries:\n%s", pm)
+	}
+}
 
 func TestAssembleWithDepsSubdirAndCycle(t *testing.T) {
 	monoZip := buildRepoZip(t, "mono-main", map[string]string{
 		"plugins/dep/manifest.json": `{
   "id": "dep", "name": "Dep", "version": "0.1.0",
   "dependsOn": ["system"],
-  "engineRange": ">=1.0.0 <2.0.0", "components": ["/dep/index"]}`,		"plugins/dep/server/plugin.go":            "package dep\n",		"plugins/dep/admin/pages/dep/index.tsx": "export function DepPage() { return null }\n",	})	rootZip := buildRepoZip(t, "root-main", map[string]string{		"manifest.json": `{  "id": "root", "name": "Root", "version": "0.1.0",
+  "engineRange": ">=1.0.0 <2.0.0", "components": ["/dep/index"]
+}
+`,
+		"plugins/dep/server/plugin.go":            "package dep\n",
+		"plugins/dep/admin/pages/dep/index.tsx": "export function DepPage() { return null }\n",
+	})
+	rootZip := buildRepoZip(t, "root-main", map[string]string{
+		"manifest.json": `{
+  "id": "root", "name": "Root", "version": "0.1.0",
   "dependsOn": ["system", "dep"],
   "dependsOnRepos": {"dep": "acme/mono#plugins/dep"},
-  "engineRange": ">=1.0.0 <2.0.0", "components": ["/root/index"]}`,		"server/plugin.go":             "package root\n",		"admin/pages/root/index.tsx": "export function RootPage() { return null }\n",	})	serveRepoMap(t, map[string][]byte{		"/acme/root/archive/HEAD.zip": rootZip,		"/acme/mono/archive/HEAD.zip": monoZip,
+  "engineRange": ">=1.0.0 <2.0.0", "components": ["/root/index"]
+}
+`,
+		"server/plugin.go":             "package root\n",
+		"admin/pages/root/index.tsx": "export function RootPage() { return null }\n",
+	})
+	serveRepoMap(t, map[string][]byte{
+		"/acme/root/archive/HEAD.zip": rootZip,
+		"/acme/mono/archive/HEAD.zip": monoZip,
 	})
 	host := newCleanHost(t)
 	if _, err := Assemble(AssembleOptions{Host: host.Host, Repo: "acme/root", WithDeps: true}); err != nil {
@@ -307,9 +412,23 @@ func TestAssembleWithDepsSubdirAndCycle(t *testing.T) {
 		"manifest.json": `{
   "id": "cyca", "name": "A", "version": "0.1.0",
   "dependsOn": ["cycb"], "dependsOnRepos": {"cycb": "acme/cycb"},
-  "engineRange": ">=1.0.0 <2.0.0", "components": ["/cyca/index"]}`,		"server/plugin.go": "package cyca\n",	})	cycB := buildRepoZip(t, "b-main", map[string]string{		"manifest.json": `{  "id": "cycb", "name": "B", "version": "0.1.0",
+  "engineRange": ">=1.0.0 <2.0.0", "components": ["/cyca/index"]
+}
+`,
+		"server/plugin.go": "package cyca\n",
+	})
+	cycB := buildRepoZip(t, "b-main", map[string]string{
+		"manifest.json": `{
+  "id": "cycb", "name": "B", "version": "0.1.0",
   "dependsOn": ["cyca"], "dependsOnRepos": {"cyca": "acme/cyca"},
-  "engineRange": ">=1.0.0 <2.0.0", "components": ["/cycb/index"]}`,		"server/plugin.go": "package cycb\n",	})	serveRepoMap(t, map[string][]byte{		"/acme/cyca/archive/HEAD.zip": cycA,		"/acme/cycb/archive/HEAD.zip": cycB,
+  "engineRange": ">=1.0.0 <2.0.0", "components": ["/cycb/index"]
+}
+`,
+		"server/plugin.go": "package cycb\n",
+	})
+	serveRepoMap(t, map[string][]byte{
+		"/acme/cyca/archive/HEAD.zip": cycA,
+		"/acme/cycb/archive/HEAD.zip": cycB,
 	})
 	host2 := newCleanHost(t)
 	_, err := Assemble(AssembleOptions{Host: host2.Host, Repo: "acme/cyca", WithDeps: true})
