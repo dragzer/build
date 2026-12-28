@@ -12,7 +12,9 @@
     "prebuild": "node scripts/sync-assets.mjs && node scripts/sync-i18n-docs.mjs",
     "build": "docusaurus build",
     "build:i18n": "docusaurus build --out-dir build-i18n",
+    "build:local": "node scripts/local-preview.mjs build",
     "preview": "docusaurus serve --port 4178",
+    "preview:local": "node scripts/local-preview.mjs serve",
     "preview:i18n": "docusaurus serve --dir build-i18n --port 5270 --host 127.0.0.1",
     "preview:pages": "docusaurus serve --dir build-pages-v11 --port 5270 --host 127.0.0.1",
     "typecheck": "tsc"

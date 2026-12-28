@@ -1,5 +1,6 @@
 node_modules/
 build/
+build-local*/
 build-i18n*/
 build-pages-test/
 build-pages-v2/
