@@ -42,7 +42,7 @@
 5. 将插件仓库升级到新 tag：
    - `.github/workflows/ci.yml`：`uses: dragzer/build/.github/workflows/plugin-ci.yml@vX.Y.Z`，`build_version: vX.Y.Z`；
    - `deploy/run.sh` + `deploy/README.md`：默认 `DRAGZ_BUILD_REF: vX.Y.Z`。
-6. 若发行版金样有变更，更新 `dragzer/system` 文档站的 API 参考副本（`website/openapi/{core,standard,full}.json`）并推送。
+6. 若发行版金样有变更，更新本仓库文档站的 API 参考副本（`website/openapi/{core,standard,full}.json`）并推送。
 7. 当新版本成为升级基线后，更新 `Integration` 中的 `previous_release` 默认值（或在 dispatch 时显式传入）。当前默认值为 `v0.1.4`；通过显式输入仍可使用 `v0.1.3`。
 
 ## 第 4 阶段冒烟覆盖

@@ -16,7 +16,7 @@ truth for the assembled API surface of each edition.
      source commits and diff summary). Label it `do-not-release` if it lands
      before the code PR; integration on `main` is expected to be briefly red
      until the code PR merges.
-  4. Sync the docs-site copy in the `dragzer/system` repository:
+  4. Sync the docs-site API reference copy in this repository:
      `website/openapi/<edition>.json` (and `website/openapi/core.json` from
      `backend/api/openapi/openapi.json` when core changed), so the published
      API reference matches the golden. This is a docs-only follow-up PR.

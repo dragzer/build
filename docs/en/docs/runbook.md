@@ -52,7 +52,7 @@ merging. Release tags (`v*`) are pushed from `main` only after the full
    - `.github/workflows/ci.yml`: `uses: dragzer/build/.github/workflows/plugin-ci.yml@vX.Y.Z`,
      `build_version: vX.Y.Z`;
    - `deploy/run.sh` + `deploy/README.md`: default `DRAGZ_BUILD_REF: vX.Y.Z`.
-6. Update `dragzer/system` docs API reference copies
+6. Update this repository's docs API reference copies
    (`website/openapi/{core,standard,full}.json`) if the edition goldens
    changed, and push.
 7. Update the `previous_release` default in `Integration` (or pass it on

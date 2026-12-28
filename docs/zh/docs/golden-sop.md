@@ -10,6 +10,6 @@
   1. 装配候选代码（插件 PR 头 / system PR 头 + 锁文件 ref）。
   2. 运行 `dzb gen-openapi -workspace <staging> -edition <name> -golden-dir golden/openapi -update-golden`。
   3. 提交一个只包含金样更新的 build 仓库 PR（注明来源提交与 diff 摘要）。若它早于代码 PR 合入，请打 `do-not-release` 标签；`main` 上的集成检查在代码 PR 合并前短暂变红属预期。
-  4. 同步 `dragzer/system` 仓库中的文档站副本：`website/openapi/<edition>.json`（核心变更时还包括由 `backend/api/openapi/openapi.json` 生成的 `website/openapi/core.json`），确保发布的 API 参考与金样一致。这是一个仅文档的后续 PR。
+  4. 同步本仓库文档站的 API 参考副本：`website/openapi/<edition>.json`（核心变更时还包括由 `backend/api/openapi/openapi.json` 生成的 `website/openapi/core.json`），确保发布的 API 参考与金样一致。这是一个仅文档的后续 PR。
   5. 先合并金样 PR，再合并代码 PR。
 - 发布 CI 绝不自动更新金样；出现漂移即失败。

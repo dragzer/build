@@ -23,7 +23,8 @@ deploy/                 compose / k3s / dev / scripts / db (postgres-init.sql)
 bundle/                 deploy-bundle.tar.gz + BOM/SBOM scripts
 scripts/                stage-4 compose smoke tests (lifecycle, upgrade, shared lib)
 docs/                   build, release, deploy, golden SOP, secrets, runbook
-.github/workflows/      plugin-ci.yml (reusable), integration.yml, release.yml
+website/                Docusaurus 3 shell for the official docs site (content & screenshots from sibling ../system checkout)
+.github/workflows/      plugin-ci.yml (reusable), integration.yml, release.yml, docs.yml (Pages)
 ```
 
 ## Quick start

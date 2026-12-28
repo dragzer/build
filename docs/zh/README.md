@@ -20,7 +20,8 @@ bundle/                 deploy-bundle.tar.gz 与 BOM/SBOM 脚本
 scripts/                第 4 阶段 compose 冒烟测试（生命周期、升级、共享库）
 docs/                   中英文文档：docs/zh/ 与 docs/en/（构建、发布、部署、
                         金样 SOP、密钥、运维手册）
-.github/workflows/      plugin-ci.yml（可复用）、integration.yml、release.yml
+website/                官方文档站 Docusaurus 3 外壳（正文与截图来自同级 ../system 检出）
+.github/workflows/      plugin-ci.yml（可复用）、integration.yml、release.yml、docs.yml（Pages）
 ```
 
 ## 快速开始
