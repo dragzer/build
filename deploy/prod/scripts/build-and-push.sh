@@ -3,12 +3,12 @@
 set -Eeuo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
-source "$SCRIPT_DIR/../scripts/common.sh"
+source "$SCRIPT_DIR/../../lib/common.sh"
 
 TAG="${1:-}"
 case "${1:-}" in
   -h|--help)
-    printf 'Usage: bash deploy/k3s/build-and-push.sh [--tag TAG]\n'
+    printf 'Usage: bash deploy/prod/scripts/build-and-push.sh [--tag TAG]\n'
     exit 0
     ;;
   --tag) [ "$#" -eq 2 ] || die "--tag requires a value"; TAG="$2" ;;

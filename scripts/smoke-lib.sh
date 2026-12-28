@@ -15,9 +15,9 @@ SMOKE_PASSWORD="${SMOKE_PASSWORD:-DragzSmoke2026!}"
 compose() {
   WORKSPACE_DIR="$SMOKE_WORKSPACE" BUILD_DIR="$BUILD_DIR" docker compose -p "$PROJECT" \
     --project-directory "$BUILD_DIR/deploy" \
-    -f "$BUILD_DIR/deploy/compose/docker-compose.yml" \
-    -f "$BUILD_DIR/deploy/compose/docker-compose.local.yml" \
-    -f "$BUILD_DIR/deploy/compose/ports.override.example.yml" "$@"
+    -f "$BUILD_DIR/deploy/local/compose/docker-compose.yml" \
+    -f "$BUILD_DIR/deploy/local/compose/docker-compose.local.yml" \
+    -f "$BUILD_DIR/deploy/local/compose/ports.override.example.yml" "$@"
 }
 
 teardown_stack() {

@@ -2,7 +2,7 @@
 # PostgreSQL and Redis run on the host (docker compose), NOT inside k3s, so the
 # cluster can be rebuilt without touching data.
 #
-# __NODE_IP__ is replaced by deploy/k3s/scripts/deploy-app.sh with the node's
+# __NODE_IP__ is replaced by deploy/prod/scripts/deploy-app.sh with the node's
 # private/internal IP. Do not apply this template directly.
 apiVersion: v1
 kind: Service

@@ -5,7 +5,7 @@
 # Services whose Endpoints point at the node IP (see k3s/external-db.yaml).
 #
 # Start:
-#   docker compose --project-directory deploy --env-file deploy/.env.prod -f deploy/compose/docker-compose.prod-infra.yml up -d
+#   docker compose --project-directory deploy --env-file deploy/.env.prod -f deploy/prod/compose/docker-compose.prod-infra.yml up -d
 #
 # The SQL files only run when the postgres data directory is empty (first boot).
 # Never delete /data/dragz/pg to "upgrade" — take a pg_dump first.
@@ -16,7 +16,7 @@ name: dragz-prod
 
 services:
   postgres:
-    # Same baked-bootstrap image as the local stack (deploy/docker/Dockerfile.postgres):
+    # Same baked-bootstrap image as the local stack (targets/postgres/Dockerfile.postgres):
     # ALL migrations plus the roles/grants script, so a fresh volume gets the
     # full schema. The repo checkout must exist on this host anyway (compose
     # runs from it); the image depends on no host-path bind mounts.

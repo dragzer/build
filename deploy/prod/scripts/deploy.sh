@@ -4,7 +4,7 @@
 set -Eeuo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
-source "$SCRIPT_DIR/../scripts/common.sh"
+source "$SCRIPT_DIR/../../lib/common.sh"
 
 SERVER="${SERVER:-111.230.232.233}"
 SSH_USER="${SSH_USER:-ubuntu}"
@@ -25,7 +25,7 @@ while [ "$#" -gt 0 ]; do
     --skip-build) SKIP_BUILD=1; shift ;;
     --skip-bootstrap) SKIP_BOOTSTRAP=1; shift ;;
     -h|--help)
-      printf 'Usage: bash deploy/k3s/deploy.sh [options]\n'
+      printf 'Usage: bash deploy/prod/scripts/deploy.sh [options]\n'
       printf '  --server HOST  --user USER  --key PATH  --tag TAG\n'
       printf '  --skip-build  --skip-bootstrap\n'
       printf 'Environment: SERVER SSH_USER SSH_KEY DRAGZ_KEY_PATH\n'
@@ -64,8 +64,8 @@ scp "${OPTS[@]}" "$SERVER_DIR"/migrations/*.sql "$REMOTE:/opt/dragz/server/migra
 
 if [ "$SKIP_BOOTSTRAP" = "0" ]; then
   log "Bootstrapping server (docker/k3s/cert-manager)"
-  ssh "${OPTS[@]}" "$REMOTE" "sudo bash /opt/dragz/deploy/k3s/scripts/bootstrap-server.sh"
+  ssh "${OPTS[@]}" "$REMOTE" "sudo bash /opt/dragz/deploy/prod/scripts/bootstrap-server.sh"
 fi
 log "Deploying application"
-ssh "${OPTS[@]}" "$REMOTE" "sudo bash /opt/dragz/deploy/k3s/scripts/deploy-app.sh"
+ssh "${OPTS[@]}" "$REMOTE" "sudo bash /opt/dragz/deploy/prod/scripts/deploy-app.sh"
 ok "Done"

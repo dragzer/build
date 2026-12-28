@@ -21,17 +21,22 @@ host docker compose: postgres:16-alpine + redis:7.4-alpine
 
 | Path | Purpose |
 | --- | --- |
+All paths below are relative to `deploy/prod/`, split into `k3s/`
+(manifests), `config/` (configuration) and `scripts/` (shell scripts):
+
+| Path | Purpose |
+| --- | --- |
 | `config/{admin-api,jobs-runner}.yaml` | go-zero config, mounted as ConfigMap |
-| `external-db.yaml.tpl` | Services + Endpoints pointing at the node private IP |
-| `admin-api.yaml` / `jobs-runner.yaml` / `admin-web.yaml` | workloads |
-| `ingress.yaml` | one Ingress per path (`/api` -> admin-api, `/` -> admin-web) |
-| `tls.yaml` | ClusterIssuer (Let's Encrypt DNS-01) + Certificate |
-| `registries.yaml` | containerd mirrors (Docker Hub / quay / ghcr) |
-| `daemon.json` | host Docker Hub mirror for Postgres/Redis pulls |
+| `config/registries.yaml` | containerd mirrors (Docker Hub / quay / ghcr) |
+| `config/daemon.json` | host Docker Hub mirror for Postgres/Redis pulls |
+| `k3s/external-db.yaml.tpl` | Services + Endpoints pointing at the node private IP |
+| `k3s/admin-api.yaml` / `jobs-runner.yaml` / `admin-web.yaml` | workloads |
+| `k3s/ingress.yaml` | one Ingress per path (`/api` -> admin-api, `/` -> admin-web) |
+| `k3s/tls.yaml` | ClusterIssuer (Let's Encrypt DNS-01) + Certificate |
 | `scripts/bootstrap-server.sh` | installs docker, k3s, helm, cert-manager, mirrors |
 | `scripts/deploy-app.sh` | applies every manifest, creates secrets, starts compose |
-| `build-and-push.sh` | local build + push to `hub.cszqq.top/dragz/*` |
-| `deploy.sh` | end-to-end: build/push, upload, bootstrap, deploy |
+| `scripts/build-and-push.sh` | local build + push to `hub.cszqq.top/dragz/*` |
+| `scripts/deploy.sh` | end-to-end: build/push, upload, bootstrap, deploy |
 
 ## First deploy
 
@@ -42,7 +47,7 @@ host docker compose: postgres:16-alpine + redis:7.4-alpine
 3. From the repo root:
 
    ```bash
-   bash deploy/k3s/deploy.sh
+   bash deploy/prod/scripts/deploy.sh
    ```
 
    The server only accepts the `ubuntu` user with the provided key
@@ -122,7 +127,7 @@ the secret on issuance):
 sudo k3s kubectl -n dragz-prod delete certificaterequest,order,challenge --all
 sudo k3s kubectl -n dragz-prod delete certificate dragz-tls
 sudo k3s kubectl -n dragz-prod delete secret dragz-tls
-sudo k3s kubectl apply -f /opt/dragz/deploy/k3s/tls.yaml
+sudo k3s kubectl apply -f /opt/dragz/deploy/prod/k3s/tls.yaml
 ```
 
 ## Upgrading an existing `qinghe` deployment
@@ -138,7 +143,7 @@ loss:
 
 ```bash
 # 1. stop the old stack, move data, then let the new paths take over
-cd /opt/qinghe && sudo docker compose --project-directory deploy --env-file deploy/.env.prod -f deploy/compose/docker-compose.prod-infra.yml down
+cd /opt/dragz && sudo docker compose --project-directory deploy --env-file deploy/.env.prod -f deploy/prod/compose/docker-compose.prod-infra.yml down
 sudo mv /data/qinghe /data/dragz
 sudo mv /opt/qinghe /opt/dragz
 
@@ -154,7 +159,7 @@ sudo docker exec dragz-postgres psql -U dragz -d dragz -c \
   "UPDATE sys_user SET password_hash = '\$2a\$10\$0xW75g6MqCAN3Vf8ogW2Nu6FhHBGiMXONjCZp5S7.OFnl/ZMa1aWi', must_change_password = 1 WHERE username = 'admin' AND password_hash = '\$2a\$10\$GsG.n57BtMaOq9w2dqZPqOzZGbROiaqmwpX0MOLQPot9RKwMvQKZ.';"
 
 # 4. re-apply into the new namespace, then drop the old one
-sudo bash /opt/dragz/deploy/k3s/scripts/deploy-app.sh
+sudo bash /opt/dragz/deploy/prod/scripts/deploy-app.sh
 sudo k3s kubectl delete namespace qinghe-prod
 ```
 
@@ -202,18 +207,19 @@ sudo k3s kubectl -n dragz-prod get pods,svc,ingress,certificate
 # logs
 sudo k3s kubectl -n dragz-prod logs deploy/admin-api --tail=100 -f
 # host data layer
-cd /opt/dragz && sudo docker compose --project-directory deploy --env-file deploy/.env.prod -f deploy/compose/docker-compose.prod-infra.yml ps
+cd /opt/dragz && sudo docker compose --project-directory deploy --env-file deploy/.env.prod -f deploy/prod/compose/docker-compose.prod-infra.yml ps
 # database backup
 sudo docker exec dragz-postgres pg_dump -U dragz dragz > /data/dragz/backup/dragz-$(date +%F).sql
 ```
 
 To ship a new version: bump `APP_TAG` in `deploy/.env.prod`, run
-`build-and-push.sh`, then `deploy-app.sh` (or `deploy.sh --skip-bootstrap`).
+`deploy/prod/scripts/build-and-push.sh`, then
+`deploy/prod/scripts/deploy-app.sh` (or `deploy/prod/scripts/deploy.sh --skip-build --skip-bootstrap`).
 All commands run in Bash on Linux or inside WSL2.
 
 Connection settings can be overridden with `SERVER`, `SSH_USER`, `SSH_KEY`, and
 `APP_TAG` environment variables or the script options shown by
-`bash deploy/k3s/deploy.sh --help`.
+`bash deploy/prod/scripts/deploy.sh --help`.
 
 ## Storage / CDN
 

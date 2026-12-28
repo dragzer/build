@@ -15,7 +15,7 @@ editions/               core.yaml / standard.yaml / full.yaml 插件集
 golden/openapi/         各 edition 的 OpenAPI 金样文件
 targets/                server/admin-api、server/jobs-runner、admin-web、
                         postgres 的 Dockerfile 与 build.sh（及未来应用目标）
-deploy/                 compose / k3s / dev / scripts / db（postgres-init.sql）
+deploy/                 lib/（公共脚本）+ local/（compose / 生命周期 / dev 入口）+ prod/（compose / config / k3s / scripts）+ db/
 bundle/                 deploy-bundle.tar.gz 与 BOM/SBOM 脚本
 scripts/                第 4 阶段 compose 冒烟测试（生命周期、升级、共享库）
 docs/                   中英文文档：docs/zh/ 与 docs/en/（构建、发布、部署、

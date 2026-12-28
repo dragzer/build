@@ -1,5 +1,5 @@
 # Full local stack built from an assembled staging root.
-#   WORKSPACE_DIR=/path/to/staging bash deploy/scripts/up.sh
+#   WORKSPACE_DIR=/path/to/staging bash deploy/local/up.sh
 # All business images use the staging root as build context; Dockerfiles live
 # in the build repository (targets/...).
 name: dragz

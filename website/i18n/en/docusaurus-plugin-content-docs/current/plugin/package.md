@@ -1,6 +1,6 @@
 # Independent packaging and delivery
 
-dragz supports distributing plugins as independent deliverables (a separate GitHub repository or zip file) to other projects. The receiver executes a `dzb assemble` command in the staging root directory after assembly, and the plugin source code can be integrated into the project and automatically patched, and finally compiled into a standard dragz binary.
+dragz supports distributing plugins as independent deliverables (a Git repository on any host, or a zip file) to other projects. The receiver executes a `dzb assemble` command in the staging root directory after assembly, and the plugin source code can be integrated into the project and automatically patched, and finally compiled into a standard dragz binary.
 
 This mechanism is implemented by the `internal/pluginpkg` package in the `dragzer/build` warehouse (contract constants are in `schemas/engine.json` / `schemas/plugin-manifest.schema.json`, synchronized with the core warehouse `server/contracts/`), and the command line entrances are `dzb pack` and `dzb assemble`.
 
@@ -20,7 +20,7 @@ This mechanism is implemented by the `internal/pluginpkg` package in the `dragze
 | `version` | string | **Yes** | Legal **semver** version (`validateSemver`), such as `"0.1.0"`, `"1.2.0"` |
 | `description` | string | No | Introduction |
 | `dependsOn` | `[]string` | No | Relying on the plugin ID list, each element must be a legal plugin ID (regular as above) |
-| `dependsOnRepos` | `map[string]string` | No | The key is the dependent plugin ID, which must also appear in the `dependsOn` list; the value is the GitHub warehouse URL (supports `owner/repo` shorthand or full URL, and can specify a subdirectory with `#subdir`, such as `"https://github.com/acme/dragz-plugin-notice#plugins/notice"`). For `-with-deps` to automatically pull dependencies |
+| `dependsOnRepos` | `map[string]string` | No | The key is the dependent plugin ID, which must also appear in the `dependsOn` list; the value is a repository address on any Git host (GitHub `owner/repo` shorthand, `host/owner/repo`, or a full HTTPS/SSH URL, optionally with `@ref` and `#subdir`, such as `"https://gitlab.com/acme/plugins/notice#plugins/notice"`). Used by `-with-deps` to automatically pull dependencies |
 | `goRequires` | `[]string` | No | Third-party Go dependency, each format is `"module@version"` (such as `"github.com/google/uuid@v1.6.0"`): the module path matches `^[A-Za-z0-9][A-Za-z0-9._~/-]*$`, the version must be legal semver; modules in the list cannot be declared repeatedly |
 | `npmDependencies` | `map[string]string` | No | Front-end npm package dependency, the key is the legal npm package name (supports `@scope/pkg`), the value is the non-empty legal version range (cannot wrap, cannot start with `-`) |
 | `engineRange` | string | Yes (can leave empty string) | Space-separated version constraint expressions, such as `">=1.0.0 <2.0.0"`; empty strings are treated as default ranges. **The current host `EngineVersion` must meet this range, otherwise `Validate` will directly reject it** |
@@ -66,7 +66,7 @@ Command: `dzb pack -plugin-dir <plugin repository directory>`. It packages an in
 # Method 1: Output zip from the independent plug-in repository (default file name ./plugin-<id>-v<ver>.zip)
 dzb pack -plugin-dir ./demo -o dist/plugin-demo-v0.1.0.zip
 
-# Method 2: Output the uncompressed "GitHub warehouse directory layout" (manifest.json in the root directory)
+# Method 2: Output the uncompressed "Git repository directory layout" (manifest.json in the root directory)
 dzb pack -plugin-dir ./demo -dir dist/repo-demo
 
 # Compatible with old processes: package the assembled plugins from the host/staging tree
@@ -99,10 +99,10 @@ Command: `dzb assemble -workspace <staging root directory> ...` (`-workspace` sh
 | `-system` / `-system-ref` | Directly specify system checkout (and optional git ref) to create staging first if `-workspace` does not exist |
 | `-dir` | Local plugin warehouse directory (choose one of three `-zip`/`-repo`) |
 | `-zip` | Local delivery zip path (mutually exclusive with `-dir`/`-repo`, must choose one of the three) |
-| `-repo` | GitHub warehouse address (full URL or `owner/repo`), which requires the warehouse root directory or the subdirectory specified by `-subdir` to contain the standard package layout (`manifest.json` + `server/` + `admin/`) |
+| `-repo` | Repository address on any Git host (full HTTPS/SSH URL, `host/owner/repo`, or GitHub `owner/repo` shorthand, optionally with `@ref`), which requires the repository root or the subdirectory specified by `-subdir` to contain the standard package layout (`manifest.json` + `server/` + `admin/`) |
 | `-ref` | Only works with `-repo`: branch, tag or commit hash (the archive zip of the default branch of the warehouse is pulled by default) |
 | `-subdir` | Specify the subdirectory containing `manifest.json` in the specified package (or zip) (used for monorepo; anti-directory traversal check `cleanSubdir`) |
-| `-token` | GitHub private warehouse access token (default reads environment variables `$GITHUB_TOKEN`, `$GH_TOKEN` in sequence) |
+| `-token` | Access token for private repositories (default reads `$DZB_TOKEN`, `$GITHUB_TOKEN`, `$GH_TOKEN` in sequence; auth scheme is selected per host) |
 | `-force` | **Overwrite installation**: If the host `server/plugins/<id>` already exists, or the target front-end page directory already exists, if `-force` is not added, an error will be reported and exited directly; if `-force` is added, `os.RemoveAll` will delete the old plugin directory and then copy the new source code (please note that local unpackaged changes in the old directory will be deleted!) |
 | `-sync-deps` | Automatically install dependencies declared in the manifest but missing from host `go.mod`/`package.json` (execute `go get` and `npm install`) |
 | `-with-deps` | According to manifest `dependsOnRepos` **recursively download and assemble missing dependent plugins** (built-in loop detection `visiting` map prevents infinite recursion) |
@@ -116,12 +116,12 @@ dzb staging -system ../system -workspace ../staging -force
 # 1. Install from local plugin repository
 dzb assemble -workspace ../staging -dir ./demo
 
-# 2. Install from GitHub public repository by specifying tag
-dzb assemble -workspace ../staging -repo https://github.com/acme/dragz-plugin-demo -ref v1.0.0
+# 2. Install from a public repository on any Git host by specifying tag
+dzb assemble -workspace ../staging -repo https://gitlab.com/acme/plugins/dragz-plugin-demo -ref v1.0.0
 
-# 3. Private warehouse + automatic installation of missing dependency plug-ins + automatic synchronization of Go/npm dependencies
-GITHUB_TOKEN=ghp_xxx dzb assemble -workspace ../staging \
-  -repo acme/dragz-plugin-crm -ref v0.2.0 \
+# 3. Private repository + automatic installation of missing dependency plugins + automatic synchronization of Go/npm dependencies
+DZB_TOKEN=tok_xxx dzb assemble -workspace ../staging \
+  -repo https://gitee.com/acme/dragz-plugin-crm -ref v0.2.0 \
   -with-deps -sync-deps
 
 # 4. Overwrite and update the installed plug-in source code
@@ -132,7 +132,7 @@ dzb assemble -workspace ../staging -zip dist/plugin-demo-v0.2.0.zip -force
 
 `dzb assemble` (`internal/pluginpkg/assemble.go` of `dragzer/build`) is executed strictly in the following order:
 
-1. **Pull and decompress**: `-repo` mode downloads the GitHub archive zip to a temporary directory through `DownloadRepoArchive`; decompress and locate `manifest.json` (note that the top level of the zip has a layer of `plugin-<id>-v<ver>/` or a layer of `<owner>-<repo>-<sha>/` directories of the GitHub warehouse archive, and the decompression logic will automatically identify the top level or `-subdir`).
+1. **Pull and decompress**: `-repo` mode downloads the repository archive zip to a temporary directory through `DownloadRepoArchive`. GitHub, GitLab, public Gitee, Gitea and Codeberg use their native archive endpoints; other self-hosted Git servers (and authenticated Gitee repositories) use a shallow `git` fetch. It then decompresses and locates `manifest.json` (the zip has a single top-level directory, which the extraction logic detects automatically, or uses `-subdir`).
 2. **Verify manifest and package tree**: `LoadManifest` (including engineRange check) + `validatePackageTree` (reject go.mod/package.json, etc.).
 3. **Loop dependency and directory conflict pre-check**: Check the `visiting` recursive stack to prevent loops; if the host `plugins/<id>` already exists and `-force` is not passed, an error will be reported and exit immediately (**Note: No files have been changed at this time**).
 4. **Resolve dependency plugin (`dependsOn` + `dependsOnRepos`)**:

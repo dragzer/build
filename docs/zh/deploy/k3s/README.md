@@ -21,17 +21,21 @@ jobs-runner   -> asynq worker（不暴露 Service）
 
 | 路径 | 用途 |
 | --- | --- |
+以下路径均相对 `deploy/prod/`，按类型分为 `k3s/`（清单）、`config/`（配置）与 `scripts/`（脚本）：
+
+| 路径 | 用途 |
+| --- | --- |
 | `config/{admin-api,jobs-runner}.yaml` | go-zero 配置，以 ConfigMap 挂载 |
-| `external-db.yaml.tpl` | 指向节点内网 IP 的 Service + Endpoints |
-| `admin-api.yaml` / `jobs-runner.yaml` / `admin-web.yaml` | 工作负载 |
-| `ingress.yaml` | 按路径各一个 Ingress（`/api` -> admin-api，`/` -> admin-web） |
-| `tls.yaml` | ClusterIssuer（Let's Encrypt DNS-01）+ Certificate |
-| `registries.yaml` | containerd 镜像加速（Docker Hub / quay / ghcr） |
-| `daemon.json` | 宿主机 Docker Hub 加速，用于拉 Postgres/Redis |
+| `config/registries.yaml` | containerd 镜像加速（Docker Hub / quay / ghcr） |
+| `config/daemon.json` | 宿主机 Docker Hub 加速，用于拉 Postgres/Redis |
+| `k3s/external-db.yaml.tpl` | 指向节点内网 IP 的 Service + Endpoints |
+| `k3s/admin-api.yaml` / `jobs-runner.yaml` / `admin-web.yaml` | 工作负载 |
+| `k3s/ingress.yaml` | 按路径各一个 Ingress（`/api` -> admin-api，`/` -> admin-web） |
+| `k3s/tls.yaml` | ClusterIssuer（Let's Encrypt DNS-01）+ Certificate |
 | `scripts/bootstrap-server.sh` | 安装 docker、k3s、helm、cert-manager、镜像加速 |
 | `scripts/deploy-app.sh` | 应用全部清单、创建 Secret、拉起 compose |
-| `build-and-push.sh` | 本地构建并推送到 `hub.cszqq.top/dragz/*` |
-| `deploy.sh` | 端到端：构建/推送、上传、初始化、部署 |
+| `scripts/build-and-push.sh` | 本地构建并推送到 `hub.cszqq.top/dragz/*` |
+| `scripts/deploy.sh` | 端到端：构建/推送、上传、初始化、部署 |
 
 ## 首次部署
 
@@ -42,7 +46,7 @@ jobs-runner   -> asynq worker（不暴露 Service）
 3. 在仓库根目录：
 
    ```bash
-   bash deploy/k3s/deploy.sh
+   bash deploy/prod/scripts/deploy.sh
    ```
 
    服务器只接受 `ubuntu` 用户 + 指定私钥登录（`sudo` 免密）；`deploy.sh`
@@ -118,7 +122,7 @@ sudo k3s kubectl -n dragz-prod describe certificate dragz-tls
 sudo k3s kubectl -n dragz-prod delete certificaterequest,order,challenge --all
 sudo k3s kubectl -n dragz-prod delete certificate dragz-tls
 sudo k3s kubectl -n dragz-prod delete secret dragz-tls
-sudo k3s kubectl apply -f /opt/dragz/deploy/k3s/tls.yaml
+sudo k3s kubectl apply -f /opt/dragz/deploy/prod/k3s/tls.yaml
 ```
 
 ## 从已有的 `qinghe` 部署升级
@@ -133,7 +137,7 @@ sudo k3s kubectl apply -f /opt/dragz/deploy/k3s/tls.yaml
 
 ```bash
 # 1. 停掉旧栈，搬数据，再让新路径接管
-cd /opt/qinghe && sudo docker compose --project-directory deploy --env-file deploy/.env.prod -f deploy/compose/docker-compose.prod-infra.yml down
+cd /opt/dragz && sudo docker compose --project-directory deploy --env-file deploy/.env.prod -f deploy/prod/compose/docker-compose.prod-infra.yml down
 sudo mv /data/qinghe /data/dragz
 sudo mv /opt/qinghe /opt/dragz
 
@@ -149,7 +153,7 @@ sudo docker exec dragz-postgres psql -U dragz -d dragz -c \
   "UPDATE sys_user SET password_hash = '\$2a\$10\$0xW75g6MqCAN3Vf8ogW2Nu6FhHBGiMXONjCZp5S7.OFnl/ZMa1aWi', must_change_password = 1 WHERE username = 'admin' AND password_hash = '\$2a\$10\$GsG.n57BtMaOq9w2dqZPqOzZGbROiaqmwpX0MOLQPot9RKwMvQKZ.';"
 
 # 4. 重新部署到新命名空间，然后删掉旧的
-sudo bash /opt/dragz/deploy/k3s/scripts/deploy-app.sh
+sudo bash /opt/dragz/deploy/prod/scripts/deploy-app.sh
 sudo k3s kubectl delete namespace qinghe-prod
 ```
 
@@ -196,17 +200,18 @@ sudo k3s kubectl -n dragz-prod get pods,svc,ingress,certificate
 # 日志
 sudo k3s kubectl -n dragz-prod logs deploy/admin-api --tail=100 -f
 # 宿主机数据层
-cd /opt/dragz && sudo docker compose --project-directory deploy --env-file deploy/.env.prod -f deploy/compose/docker-compose.prod-infra.yml ps
+cd /opt/dragz && sudo docker compose --project-directory deploy --env-file deploy/.env.prod -f deploy/prod/compose/docker-compose.prod-infra.yml ps
 # 数据库备份
 sudo docker exec dragz-postgres pg_dump -U dragz dragz > /data/dragz/backup/dragz-$(date +%F).sql
 ```
 
 发布新版本：改 `deploy/.env.prod` 里的 `APP_TAG`，跑
-`build-and-push.sh`，再跑 `deploy-app.sh`（或 `deploy.sh --skip-bootstrap`）。
+`deploy/prod/scripts/build-and-push.sh`，再跑
+`deploy/prod/scripts/deploy-app.sh`（或 `deploy/prod/scripts/deploy.sh --skip-build --skip-bootstrap`）。
 全部命令在 Linux 原生 Bash 或 Windows WSL2 内执行。
 
 连接参数可通过 `SERVER`、`SSH_USER`、`SSH_KEY`、`APP_TAG` 环境变量覆盖，
-脚本选项可运行 `bash deploy/k3s/deploy.sh --help` 查看。
+脚本选项可运行 `bash deploy/prod/scripts/deploy.sh --help` 查看。
 
 ## 存储 / CDN
 

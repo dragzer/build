@@ -19,7 +19,7 @@ editions/               core.yaml / standard.yaml / full.yaml plugin sets
 golden/openapi/         per-edition OpenAPI golden files
 targets/                Dockerfiles + build.sh for server/admin-api,
                         server/jobs-runner, admin-web, postgres (and future app targets)
-deploy/                 compose / k3s / dev / scripts / db (postgres-init.sql)
+deploy/                 lib/ (shared helpers) + local/ (compose / lifecycle / dev) + prod/ (compose / config / k3s / scripts) + db/
 bundle/                 deploy-bundle.tar.gz + BOM/SBOM scripts
 scripts/                stage-4 compose smoke tests (lifecycle, upgrade, shared lib)
 docs/                   build, release, deploy, golden SOP, secrets, runbook

@@ -9,7 +9,7 @@
 set -Eeuo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
-source "$SCRIPT_DIR/../../scripts/common.sh"
+source "$SCRIPT_DIR/../../lib/common.sh"
 
 if [ "$(id -u)" -ne 0 ]; then
   echo "Please run as root: sudo bash bootstrap-server.sh" >&2
@@ -34,14 +34,14 @@ usermod -aG docker ubuntu || true
 
 log "Configuring Docker Hub mirror"
 mkdir -p /etc/docker
-install -m 0644 "$SCRIPT_DIR/../daemon.json" /etc/docker/daemon.json
+install -m 0644 "$SCRIPT_DIR/../config/daemon.json" /etc/docker/daemon.json
 systemctl restart docker
 docker --version
 docker compose version
 
 log "Configuring containerd registry mirrors"
 mkdir -p /etc/rancher/k3s
-install -m 0644 "$SCRIPT_DIR/../registries.yaml" /etc/rancher/k3s/registries.yaml
+install -m 0644 "$SCRIPT_DIR/../config/registries.yaml" /etc/rancher/k3s/registries.yaml
 
 log "Installing k3s (stable, China mirror)"
 if ! command -v k3s >/dev/null 2>&1; then

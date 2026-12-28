@@ -247,10 +247,10 @@ export default function Home(): ReactNode {
         architecture: 'Architecture',
         terminalTitle: 'Quick Start (Linux / WSL2)',
         terminalCode: `# Build frontend and start the full stack
-bash deploy/scripts/up.sh
+bash deploy/local/up.sh
 
 # Or start infrastructure only and run the backend from source
-bash deploy/dev/infra.sh
+bash deploy/local/dev/infra.sh
 cd server && go run ./cmd/admin-api \\
   -f etc/admin-api.local.yaml`,
         adminUi: 'Admin UI:',
@@ -283,10 +283,10 @@ cd server && go run ./cmd/admin-api \\
         architecture: '架构设计',
         terminalTitle: '快速启动（Linux / WSL2）',
         terminalCode: `# 一键构建前端并拉起全栈
-bash deploy/scripts/up.sh
+bash deploy/local/up.sh
 
 # 或仅起基础设施，源码热更后端
-bash deploy/dev/infra.sh
+bash deploy/local/dev/infra.sh
 cd server && go run ./cmd/admin-api \\
   -f etc/admin-api.local.yaml`,
         adminUi: '管理后台：',

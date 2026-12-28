@@ -152,23 +152,23 @@ jobs:
           set -euo pipefail
           # The job-level postgres service owns 5432 (and Postgres may also be
           # running on the runner), so remap every published compose port.
-          export DRAGZ_EXTRA_COMPOSE="$PWD/build/deploy/compose/ports.override.example.yml"
+          export DRAGZ_EXTRA_COMPOSE="$PWD/build/deploy/local/compose/ports.override.example.yml"
           compose() {
             docker compose --project-directory "$PWD/build/deploy" \
-              -f "$PWD/build/deploy/compose/docker-compose.yml" \
-              -f "$PWD/build/deploy/compose/docker-compose.local.yml" \
+              -f "$PWD/build/deploy/local/compose/docker-compose.yml" \
+              -f "$PWD/build/deploy/local/compose/docker-compose.local.yml" \
               -f "$DRAGZ_EXTRA_COMPOSE" "$@"
           }
-          if ! bash build/deploy/scripts/up.sh --no-web --no-build; then
+          if ! bash build/deploy/local/up.sh --no-web --no-build; then
             echo '=== compose ps ==='
             compose ps -a || true
             echo '=== compose logs ==='
             compose logs --no-color --tail=300 || true
-            bash build/deploy/scripts/down.sh || true
+            bash build/deploy/local/down.sh || true
             exit 1
           fi
           curl -fsS http://127.0.0.1:25280/api/ready
-          bash build/deploy/scripts/down.sh
+          bash build/deploy/local/down.sh
 
   lifecycle:
     name: Lifecycle (full -> core -> full, plugin RLS)

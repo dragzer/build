@@ -11,7 +11,7 @@ spec:
     solvers:
       # DNS-01 via Alibaba Cloud DNS. Requires:
       #   1. the alidns-webhook installed in cert-manager namespace
-      #      (see deploy/k3s/README.md), and
+      #      (see docs/zh/deploy/k3s/README.md), and
       #   2. Secret alidns-secret in cert-manager namespace with
       #      access-key-id / access-key-secret.
       # HTTP-01 is unusable here because overseas resolvers still see a stale

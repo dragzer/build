@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
 # Deploy the Dragz application stack onto k3s.
 # Run ON the server as root from the repo root:
-#   sudo bash deploy/k3s/scripts/deploy-app.sh
+#   sudo bash deploy/prod/scripts/deploy-app.sh
 #
 # Idempotent: safe to re-run after pushing new images.
 set -Eeuo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
-source "$SCRIPT_DIR/../../scripts/common.sh"
+source "$SCRIPT_DIR/../../lib/common.sh"
 
 REPO_DIR="${REPO_DIR:-$ROOT_DIR}"
 ENV_FILE="${ENV_FILE:-$REPO_DIR/deploy/.env.prod}"
-K8S_DIR="$REPO_DIR/deploy/k3s"
+K8S_DIR="$REPO_DIR/deploy/prod/k3s"
+CONFIG_DIR="$REPO_DIR/deploy/prod/config"
 NS=dragz-prod
 
 if [ ! -f "$ENV_FILE" ]; then
@@ -90,7 +91,8 @@ kubectl apply -f "$K8S_DIR/namespace.yaml"
 
 echo "==> ConfigMap"
 kubectl -n "$NS" create configmap dragz-config \
-  --from-file="$K8S_DIR/config/" \
+  --from-file=admin-api.yaml="$CONFIG_DIR/admin-api.yaml" \
+  --from-file=jobs-runner.yaml="$CONFIG_DIR/jobs-runner.yaml" \
   --dry-run=client -o yaml | kubectl apply -f -
 
 echo "==> Application secret"
