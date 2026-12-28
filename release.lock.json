@@ -3,15 +3,15 @@
   "edition": "full",
   "system": {
     "repo": "dragzer/system",
-    "ref": "206dda537b42e9613b23952ce0c61f939969d97a"
+    "ref": "5cd03e57a48bdb129ed91cb47e3074cb9cf4faf9"
   },
   "plugins": [
     {
       "id": "member",
       "repo": "dragzer/member",
-      "ref": "e4ee72c7369ed16aaebcb0568ad75928099a6690",
+      "ref": "4e836cb717c975db4d4c3bbe0f0d912094cee3d1",
       "version": "0.1.0",
-      "manifestSha256": "249b85ab81be707c02cfac00ddde118829adeffb8929830e9afae1aba186762d",
+      "manifestSha256": "1c90f9fc749d64817ec2895f101b6db76c61bad82245203d2f615c546127e49a",
       "dependsOn": [
         "system"
       ]
@@ -19,9 +19,9 @@
     {
       "id": "notice",
       "repo": "dragzer/notice",
-      "ref": "d5927b985f14f1cce0b8001864f6a3cf5c0dc57d",
+      "ref": "e9bb75d769b28103b382b54fc86c2f6c0a6e0872",
       "version": "0.1.0",
-      "manifestSha256": "a9e4e58205e36323d29abf4d99d509ef52c0265e773e05886c077d4ea880c032",
+      "manifestSha256": "091f830c32b52569b67afbe51461434a3e4aa350934b6da8f9fa6adb2ab0d7c7",
       "dependsOn": [
         "system"
       ]
@@ -33,7 +33,6 @@
     "pnpmLockSha256": "60ce1d4f28d4ca5ecd7a8ca4094f4422a025bacb91eb5fcf02a74f612e241615"
   },
   "build": {
-    "version": "1.0.0",
-    "commit": "778989c0e5fca4ecbf3a33c55b872ffd79b2a9e6"
+    "version": "1.0.0"
   }
 }
