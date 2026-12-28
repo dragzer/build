@@ -22,23 +22,23 @@ func writeFile(t *testing.T, path, content string) {
 func makeSystemTree(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
-	writeFile(t, filepath.Join(root, "backend", "contracts", "engine.json"), `{
+	writeFile(t, filepath.Join(root, "server", "contracts", "engine.json"), `{
   "engineVersion": "1.0.0",
   "defaultEngineRange": ">=1.0.0 <2.0.0",
   "manifestSchemaVersion": 1,
   "allowedImportPrefixes": [
-    "dragz-admin/backend/internal/plugin",
-    "dragz-admin/backend/internal/app",
-    "dragz-admin/backend/platform/eventbus"
+    "dragz-admin/server/internal/plugin",
+    "dragz-admin/server/internal/app",
+    "dragz-admin/server/platform/eventbus"
   ]
 }`)
-	writeFile(t, filepath.Join(root, "backend", "contracts", "plugin-manifest.schema.json"), `{
+	writeFile(t, filepath.Join(root, "server", "contracts", "plugin-manifest.schema.json"), `{
   "properties": {"manifestSchemaVersion": {"maximum": 1, "default": 1}}
 }`)
-	writeFile(t, filepath.Join(root, "backend", "plugins", "all", "all.go"), `package all
+	writeFile(t, filepath.Join(root, "server", "plugins", "all", "all.go"), `package all
 
 import (
-	"dragz-admin/backend/plugins/system"
+	"dragz-admin/server/plugins/system"
 )
 
 func All() []any {
@@ -48,22 +48,22 @@ func All() []any {
 	}
 }
 `)
-	writeFile(t, filepath.Join(root, "backend", "go.mod"), "module dragz-admin/backend\n\ngo 1.26.0\n")
-	writeFile(t, filepath.Join(root, "frontend", "admin", "src", "pages", ".keep"), "")
-	writeFile(t, filepath.Join(root, "frontend", "admin", "src", "router", "page-map.tsx"), `export const pageMap = {
+	writeFile(t, filepath.Join(root, "server", "go.mod"), "module dragz-admin/server\n\ngo 1.26.0\n")
+	writeFile(t, filepath.Join(root, "admin", "src", "pages", ".keep"), "")
+	writeFile(t, filepath.Join(root, "admin", "src", "router", "page-map.tsx"), `export const pageMap = {
   '/profile/index': named(() => import('@/pages/profile'), 'ProfilePage'),
 };
 `)
-	writeFile(t, filepath.Join(root, "frontend", "admin", "src", "router", "page-map.test.tsx"), `const backendComponents = [
+	writeFile(t, filepath.Join(root, "admin", "src", "router", "page-map.test.tsx"), `const backendComponents = [
   '/profile/index',
 ]
 `)
-	writeFile(t, filepath.Join(root, "frontend", "admin", "src", "plugins", "registry.tsx"), `// scaffold:imports
+	writeFile(t, filepath.Join(root, "admin", "src", "plugins", "registry.tsx"), `// scaffold:imports
 export const pluginUI = [
   // scaffold:insert
 ];
 `)
-	writeFile(t, filepath.Join(root, "frontend", "admin", "src", "locales", "en.json"), `{
+	writeFile(t, filepath.Join(root, "admin", "src", "locales", "en.json"), `{
   "pages": {
     "dashboard": {
       "title": "Dashboard"
@@ -71,7 +71,7 @@ export const pluginUI = [
   }
 }
 `)
-	writeFile(t, filepath.Join(root, "frontend", "admin", "src", "locales", "zh.json"), `{
+	writeFile(t, filepath.Join(root, "admin", "src", "locales", "zh.json"), `{
   "pages": {
     "dashboard": {
       "title": "仪表盘"
@@ -79,7 +79,7 @@ export const pluginUI = [
   }
 }
 `)
-	writeFile(t, filepath.Join(root, "frontend", "admin", "package.json"), `{
+	writeFile(t, filepath.Join(root, "admin", "package.json"), `{
   "name": "admin",
   "dependencies": {}
 }
@@ -99,13 +99,13 @@ func makePluginDir(t *testing.T, id string) string {
   "engineRange": ">=1.0.0 <2.0.0",
   "components": ["/`+id+`/index"]
 }`)
-	writeFile(t, filepath.Join(dir, "backend", "plugin.go"), `package `+id+`
+	writeFile(t, filepath.Join(dir, "server", "plugin.go"), `package `+id+`
 
 import (
 	"net/http"
 
-	"dragz-admin/backend/internal/app"
-	"dragz-admin/backend/internal/plugin"
+	"dragz-admin/server/internal/app"
+	"dragz-admin/server/internal/plugin"
 )
 
 type Plugin struct{}
@@ -114,19 +114,19 @@ func (Plugin) Meta() plugin.Meta { return plugin.Meta{ID: "`+id+`", Version: "0.
 func (Plugin) Routes() []plugin.Route { return nil }
 func (Plugin) TestHelper(*app.Context) http.HandlerFunc { return nil }
 `)
-	writeFile(t, filepath.Join(dir, "backend", "plugin_test.go"), `package `+id+`
+	writeFile(t, filepath.Join(dir, "server", "plugin_test.go"), `package `+id+`
 `)
-	writeFile(t, filepath.Join(dir, "frontend", "pages", id, "index.tsx"), `export function DemoPage() { return null; }
+	writeFile(t, filepath.Join(dir, "admin", "pages", id, "index.tsx"), `export function DemoPage() { return null; }
 `)
-	writeFile(t, filepath.Join(dir, "frontend", "shared", "api.ts"), `export const api = {};
+	writeFile(t, filepath.Join(dir, "admin", "shared", "api.ts"), `export const api = {};
 `)
-	writeFile(t, filepath.Join(dir, "frontend", "locales", "en.json"), `{
+	writeFile(t, filepath.Join(dir, "admin", "locales", "en.json"), `{
   "pages": {
     "`+id+`": { "title": "Demo" }
   }
 }
 `)
-	writeFile(t, filepath.Join(dir, "frontend", "page-map.json"), `[
+	writeFile(t, filepath.Join(dir, "admin", "page-map.json"), `[
   { "component": "/`+id+`/index", "module": "`+id+`", "export": "DemoPage" }
 ]
 `)
@@ -154,21 +154,21 @@ func TestAssembleFromLocalDirWithSharedAndTests(t *testing.T) {
 	}
 	// Backend tests kept with -include-tests, shared copied, page patched.
 	for _, rel := range []string{
-		"backend/plugins/demo/plugin.go",
-		"backend/plugins/demo/plugin_test.go",
-		"backend/plugins/demo/manifest.json",
-		"frontend/admin/src/pages/demo/index.tsx",
-		"frontend/admin/src/plugins/demo/shared/api.ts",
+		"server/plugins/demo/plugin.go",
+		"server/plugins/demo/plugin_test.go",
+		"server/plugins/demo/manifest.json",
+		"admin/src/pages/demo/index.tsx",
+		"admin/src/plugins/demo/shared/api.ts",
 	} {
 		if _, err := os.Stat(filepath.Join(system, filepath.FromSlash(rel))); err != nil {
 			t.Fatalf("expected %s: %v", rel, err)
 		}
 	}
-	allGo, _ := os.ReadFile(filepath.Join(system, "backend", "plugins", "all", "all.go"))
+	allGo, _ := os.ReadFile(filepath.Join(system, "server", "plugins", "all", "all.go"))
 	if !strings.Contains(string(allGo), "demo.Plugin{}") {
 		t.Fatalf("plugins/all not patched:\n%s", allGo)
 	}
-	pageMap, _ := os.ReadFile(filepath.Join(system, "frontend", "admin", "src", "router", "page-map.tsx"))
+	pageMap, _ := os.ReadFile(filepath.Join(system, "admin", "src", "router", "page-map.tsx"))
 	if !strings.Contains(string(pageMap), "'/demo/index'") {
 		t.Fatalf("page-map not patched:\n%s", pageMap)
 	}
@@ -186,7 +186,7 @@ func TestAssembleFromLocalDirWithSharedAndTests(t *testing.T) {
 	}
 	foundShared := false
 	for _, f := range sm.Plugins[0].Files {
-		if f == "frontend/admin/src/plugins/demo/shared/api.ts" {
+		if f == "admin/src/plugins/demo/shared/api.ts" {
 			foundShared = true
 		}
 	}
@@ -202,7 +202,7 @@ func TestAssembleWithoutTestsDropsGoTests(t *testing.T) {
 	if _, err := Assemble(AssembleOptions{Host: host, Dir: plugin, Force: true}); err != nil {
 		t.Fatalf("Assemble: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(system, "backend", "plugins", "demo", "plugin_test.go")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(system, "server", "plugins", "demo", "plugin_test.go")); !os.IsNotExist(err) {
 		t.Fatalf("plugin_test.go should be dropped without -include-tests")
 	}
 }
@@ -215,26 +215,26 @@ func TestValidatePluginDir(t *testing.T) {
 	}
 
 	// Forbidden go.mod inside backend.
-	writeFile(t, filepath.Join(plugin, "backend", "go.mod"), "module demo\n")
+	writeFile(t, filepath.Join(plugin, "server", "go.mod"), "module demo\n")
 	if _, err := ValidatePluginDir(plugin, system); err == nil || !strings.Contains(err.Error(), "go.mod") {
 		t.Fatalf("want forbidden go.mod error, got %v", err)
 	}
-	_ = os.Remove(filepath.Join(plugin, "backend", "go.mod"))
+	_ = os.Remove(filepath.Join(plugin, "server", "go.mod"))
 
 	// Undeclared third-party import.
-	writeFile(t, filepath.Join(plugin, "backend", "extra.go"), `package demo
+	writeFile(t, filepath.Join(plugin, "server", "extra.go"), `package demo
 
 import "github.com/acme/lib"
 `)
 	if _, err := ValidatePluginDir(plugin, system); err == nil || !strings.Contains(err.Error(), "github.com/acme/lib") {
 		t.Fatalf("want undeclared import error, got %v", err)
 	}
-	_ = os.Remove(filepath.Join(plugin, "backend", "extra.go"))
+	_ = os.Remove(filepath.Join(plugin, "server", "extra.go"))
 
 	// Meta.Version mismatch.
-	writeFile(t, filepath.Join(plugin, "backend", "plugin.go"), strings.ReplaceAll(`package demo
+	writeFile(t, filepath.Join(plugin, "server", "plugin.go"), strings.ReplaceAll(`package demo
 
-import "dragz-admin/backend/internal/plugin"
+import "dragz-admin/server/internal/plugin"
 
 type Plugin struct{}
 
@@ -246,7 +246,7 @@ func (Plugin) Meta() plugin.Meta { return plugin.Meta{ID: "demo", Version: "9.9.
 
 	// Missing frontend page.
 	plugin2 := makePluginDir(t, "demo2")
-	_ = os.RemoveAll(filepath.Join(plugin2, "frontend", "pages", "demo2"))
+	_ = os.RemoveAll(filepath.Join(plugin2, "admin", "pages", "demo2"))
 	if _, err := ValidatePluginDir(plugin2, system); err == nil || !strings.Contains(err.Error(), "missing page") {
 		t.Fatalf("want missing page error, got %v", err)
 	}
@@ -290,9 +290,9 @@ func TestNewPluginIndependentLayout(t *testing.T) {
 		t.Fatalf("scaffolded plugin failed validate: %v", err)
 	}
 	for _, rel := range []string{
-		"manifest.json", "backend/plugin.go", "backend/migrations/001_init.sql",
-		"frontend/pages/demo/index.tsx", "frontend/locales/en.json", "frontend/locales/zh.json",
-		"frontend/page-map.json",
+		"manifest.json", "server/plugin.go", "server/migrations/001_init.sql",
+		"admin/pages/demo/index.tsx", "admin/locales/en.json", "admin/locales/zh.json",
+		"admin/page-map.json",
 	} {
 		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(rel))); err != nil {
 			t.Fatalf("missing %s: %v", rel, err)
@@ -307,12 +307,12 @@ func TestNewPluginIndependentLayout(t *testing.T) {
 func TestCreateStagingWorkingTreeCopy(t *testing.T) {
 	system := makeSystemTree(t)
 	writeFile(t, filepath.Join(system, ".git", "HEAD"), "ref: refs/heads/main\n")
-	writeFile(t, filepath.Join(system, "frontend", "admin", "node_modules", "x", "index.js"), "junk")
+	writeFile(t, filepath.Join(system, "admin", "node_modules", "x", "index.js"), "junk")
 	dst := filepath.Join(t.TempDir(), "staging")
 	if err := CreateStaging(StagingOptions{SystemDir: system, Dest: dst}); err != nil {
 		t.Fatalf("CreateStaging: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(dst, "backend", "contracts", "engine.json")); err != nil {
+	if _, err := os.Stat(filepath.Join(dst, "server", "contracts", "engine.json")); err != nil {
 		t.Fatalf("staging missing contract: %v", err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dst, StagingManifestFile))
@@ -329,7 +329,7 @@ func TestCreateStagingWorkingTreeCopy(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dst, ".git")); !os.IsNotExist(err) {
 		t.Fatalf(".git should be excluded")
 	}
-	if _, err := os.Stat(filepath.Join(dst, "frontend", "admin", "node_modules")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(dst, "admin", "node_modules")); !os.IsNotExist(err) {
 		t.Fatalf("node_modules should be excluded")
 	}
 	if err := CreateStaging(StagingOptions{SystemDir: system, Dest: dst}); err == nil {
@@ -370,16 +370,16 @@ func TestLockFileValidationAndWorkspaceDeps(t *testing.T) {
 	}
 
 	ws := t.TempDir()
-	writeFile(t, filepath.Join(ws, "backend", "go.mod"), "module x\n")
-	writeFile(t, filepath.Join(ws, "backend", "go.sum"), "")
-	writeFile(t, filepath.Join(ws, "frontend", "admin", "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n")
-	lock.Deps.GoModSHA256, _ = FileSHA256(filepath.Join(ws, "backend", "go.mod"))
-	lock.Deps.GoSumSHA256, _ = FileSHA256(filepath.Join(ws, "backend", "go.sum"))
-	lock.Deps.PnpmLockSHA256, _ = FileSHA256(filepath.Join(ws, "frontend", "admin", "pnpm-lock.yaml"))
+	writeFile(t, filepath.Join(ws, "server", "go.mod"), "module x\n")
+	writeFile(t, filepath.Join(ws, "server", "go.sum"), "")
+	writeFile(t, filepath.Join(ws, "admin", "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n")
+	lock.Deps.GoModSHA256, _ = FileSHA256(filepath.Join(ws, "server", "go.mod"))
+	lock.Deps.GoSumSHA256, _ = FileSHA256(filepath.Join(ws, "server", "go.sum"))
+	lock.Deps.PnpmLockSHA256, _ = FileSHA256(filepath.Join(ws, "admin", "pnpm-lock.yaml"))
 	if err := VerifyWorkspaceDeps(ws, lock); err != nil {
 		t.Fatalf("matching deps rejected: %v", err)
 	}
-	writeFile(t, filepath.Join(ws, "backend", "go.mod"), "module changed\n")
+	writeFile(t, filepath.Join(ws, "server", "go.mod"), "module changed\n")
 	if err := VerifyWorkspaceDeps(ws, lock); err == nil || !strings.Contains(err.Error(), "go.mod") {
 		t.Fatalf("drift not detected: %v", err)
 	}
@@ -483,8 +483,8 @@ plugins:
 
 func TestSettleDepsNormalisesLockfiles(t *testing.T) {
 	ws := t.TempDir()
-	writeFile(t, filepath.Join(ws, "backend", "go.mod"), "module x\n")
-	writeFile(t, filepath.Join(ws, "frontend", "admin", "package.json"), "{}\n")
+	writeFile(t, filepath.Join(ws, "server", "go.mod"), "module x\n")
+	writeFile(t, filepath.Join(ws, "admin", "package.json"), "{}\n")
 	oldRunner := depRunner
 	t.Cleanup(func() { depRunner = oldRunner })
 	var calls []string
@@ -499,6 +499,6 @@ func TestSettleDepsNormalisesLockfiles(t *testing.T) {
 		t.Fatalf("calls = %v", calls)
 	}
 	if err := SettleDeps(context.Background(), t.TempDir()); err == nil {
-		t.Fatalf("expected error for workspace without backend/go.mod")
+		t.Fatalf("expected error for workspace without server/go.mod")
 	}
 }

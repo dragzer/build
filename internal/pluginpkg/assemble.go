@@ -74,7 +74,7 @@ type StagingPlugin struct {
 }
 
 // Assemble unpacks a delivery zip, a GitHub repository archive, or a local
-// plugin directory into the host monorepo: backend/plugins/<id>, plugins/all
+// plugin directory into the host monorepo: server/plugins/<id>, plugins/all
 // registration, frontend pages/shared, page-map, and locale fragments.
 func Assemble(opts AssembleOptions) (AssembleResult, error) {
 	return assembleOne(opts, &assembleState{
@@ -185,9 +185,9 @@ func assembleOne(opts AssembleOptions, st *assembleState) (AssembleResult, error
 		}
 	}
 
-	backendSrc := filepath.Join(pkgRoot, BackendDirName)
+	backendSrc := filepath.Join(pkgRoot, ServerDirName)
 	if _, err := os.Stat(backendSrc); err != nil {
-		return AssembleResult{}, fmt.Errorf("assemble: package missing %s/: %w", BackendDirName, err)
+		return AssembleResult{}, fmt.Errorf("assemble: package missing %s/: %w", ServerDirName, err)
 	}
 	if err := copyDirWithOptions(backendSrc, pluginDir, opts.IncludeTests); err != nil {
 		return AssembleResult{}, fmt.Errorf("assemble backend: %w", err)
@@ -196,8 +196,8 @@ func assembleOne(opts AssembleOptions, st *assembleState) (AssembleResult, error
 		return AssembleResult{}, err
 	}
 
-	layout := ResolveAdminFrontendLayout(pkgRoot)
-	hostPagesRoot := filepath.Join(opts.Host.RepoRoot, "frontend", "admin", "src", "pages")
+	layout := ResolveAdminLayout(pkgRoot)
+	hostPagesRoot := filepath.Join(opts.Host.RepoRoot, "admin", "src", "pages")
 	components := manifest.AdminComponents()
 	for _, component := range components {
 		pageRel, err := componentToPageDir(component)
@@ -255,7 +255,7 @@ func assembleOne(opts AssembleOptions, st *assembleState) (AssembleResult, error
 
 	// Shared, non-page frontend code lives in frontend[/admin]/shared and is
 	// copied to the shell's src/plugins/<id>/shared/ (never into src/api/).
-	sharedDst := filepath.Join(opts.Host.RepoRoot, "frontend", "admin", "src", "plugins", manifest.ID, "shared")
+	sharedDst := filepath.Join(opts.Host.RepoRoot, "admin", "src", "plugins", manifest.ID, "shared")
 	if info, err := os.Stat(layout.SharedDir); err == nil && info.IsDir() {
 		if err := os.RemoveAll(sharedDst); err != nil && !os.IsNotExist(err) {
 			return AssembleResult{}, err
@@ -274,7 +274,7 @@ func assembleOne(opts AssembleOptions, st *assembleState) (AssembleResult, error
 			}
 			return AssembleResult{}, err
 		}
-		hostLoc := filepath.Join(opts.Host.RepoRoot, "frontend", "admin", "src", "locales", loc)
+		hostLoc := filepath.Join(opts.Host.RepoRoot, "admin", "src", "locales", loc)
 		if err := mergePageLocale(hostLoc, fragment, manifest.ID); err != nil {
 			return AssembleResult{}, fmt.Errorf("assemble locales %s: %w", loc, err)
 		}
@@ -290,8 +290,8 @@ func assembleOne(opts AssembleOptions, st *assembleState) (AssembleResult, error
 		}
 		for _, entry := range entries {
 			if err := PatchPageMap(
-				filepath.Join(opts.Host.RepoRoot, "frontend", "admin", "src", "router", "page-map.tsx"),
-				filepath.Join(opts.Host.RepoRoot, "frontend", "admin", "src", "router", "page-map.test.tsx"),
+				filepath.Join(opts.Host.RepoRoot, "admin", "src", "router", "page-map.tsx"),
+				filepath.Join(opts.Host.RepoRoot, "admin", "src", "router", "page-map.test.tsx"),
 				entry.Component,
 				entry.Module,
 				entry.Export,
@@ -311,7 +311,7 @@ func assembleOne(opts AssembleOptions, st *assembleState) (AssembleResult, error
 				continue
 			}
 			if err := PatchPluginUI(
-				filepath.Join(opts.Host.RepoRoot, "frontend", "admin", "src", "plugins", "registry.tsx"),
+				filepath.Join(opts.Host.RepoRoot, "admin", "src", "plugins", "registry.tsx"),
 				manifest.ID,
 				pageRel,
 			); err != nil {
@@ -344,7 +344,7 @@ func loadManifestForHost(path string, host HostPaths) (Manifest, error) {
 
 // recordStagingPlugin writes/updates the staging manifest with every file this
 // assembly produced.
-func recordStagingPlugin(opts AssembleOptions, manifest Manifest, source, pluginDir string, layout AdminFrontendLayout, components []string, sharedDst string) error {
+func recordStagingPlugin(opts AssembleOptions, manifest Manifest, source, pluginDir string, layout AdminLayout, components []string, sharedDst string) error {
 	if strings.TrimSpace(opts.Host.RepoRoot) == "" {
 		return nil
 	}
@@ -362,7 +362,7 @@ func recordStagingPlugin(opts AssembleOptions, manifest Manifest, source, plugin
 		})
 	}
 	addTree(pluginDir)
-	hostPagesRoot := filepath.Join(opts.Host.RepoRoot, "frontend", "admin", "src", "pages")
+	hostPagesRoot := filepath.Join(opts.Host.RepoRoot, "admin", "src", "pages")
 	for _, component := range components {
 		if pageRel, err := componentToPageDir(component); err == nil {
 			addTree(filepath.Join(hostPagesRoot, filepath.FromSlash(pageRel)))
@@ -378,12 +378,12 @@ func recordStagingPlugin(opts AssembleOptions, manifest Manifest, source, plugin
 		addTree(sharedDst)
 	}
 	for _, patched := range []string{
-		"backend/plugins/all/all.go",
-		"frontend/admin/src/router/page-map.tsx",
-		"frontend/admin/src/router/page-map.test.tsx",
-		"frontend/admin/src/plugins/registry.tsx",
-		"frontend/admin/src/locales/en.json",
-		"frontend/admin/src/locales/zh.json",
+		"server/plugins/all/all.go",
+		"admin/src/router/page-map.tsx",
+		"admin/src/router/page-map.test.tsx",
+		"admin/src/plugins/registry.tsx",
+		"admin/src/locales/en.json",
+		"admin/src/locales/zh.json",
 	} {
 		if _, err := os.Stat(filepath.Join(opts.Host.RepoRoot, filepath.FromSlash(patched))); err == nil {
 			files = append(files, patched)
@@ -444,7 +444,7 @@ func resolvePluginDeps(opts AssembleOptions, manifest Manifest, st *assembleStat
 			return nil, fmt.Errorf("assemble: plugin %q lists itself in dependsOn", manifest.ID)
 		}
 		// "system" is the builtin host plugin compiled into every binary; it is
-		// not delivered as a repository under backend/plugins/.
+		// not delivered as a repository under server/plugins/.
 		if dep == "system" {
 			continue
 		}
@@ -606,7 +606,7 @@ func PatchAllGo(path, id string) error {
 	if strings.Contains(src, id+".Plugin{}") && strings.Contains(src, "plugins/"+id+"\"") {
 		return nil
 	}
-	importLine := fmt.Sprintf("\t\"dragz-admin/backend/plugins/%s\"\n", id)
+	importLine := fmt.Sprintf("\t\"dragz-admin/server/plugins/%s\"\n", id)
 	if !strings.Contains(src, "plugins/"+id+"\"") {
 		importBlock := regexp.MustCompile(`(?s)(import \(\n)(.*?)(\n\))`)
 		m := importBlock.FindStringSubmatch(src)

@@ -11,7 +11,7 @@ import (
 
 // PageMapEntry is one admin page-map entry contributed by a plugin.
 //
-// Module is relative to frontend/admin/src/pages (no "@/pages/" prefix), e.g.
+// Module is relative to admin/src/pages (no "@/pages/" prefix), e.g.
 // "system/notice/my-messages"; Component is the key in pageMap, which for menu
 // pages is the sys_menu.component value and for fixed routes is the synthetic
 // key the shell looks up (e.g. "/system/message/index").
@@ -68,10 +68,10 @@ func writePageMapFile(path string, entries []PageMapEntry) error {
 // not been wired into the host page-map when it was packed).
 func loadPageMapEntries(pkgRoot string, manifest Manifest) ([]PageMapEntry, error) {
 	var entries []PageMapEntry
-	recorded, err := os.ReadFile(ResolveAdminFrontendLayout(pkgRoot).PageMapFile)
+	recorded, err := os.ReadFile(ResolveAdminLayout(pkgRoot).PageMapFile)
 	if err == nil {
 		if err := json.Unmarshal(recorded, &entries); err != nil {
-			return nil, fmt.Errorf("assemble: parse %s: %w", FrontendPageMapFile, err)
+			return nil, fmt.Errorf("assemble: parse %s: %w", AdminPageMapFile, err)
 		}
 	} else if !os.IsNotExist(err) {
 		return nil, err

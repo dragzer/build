@@ -44,7 +44,7 @@ func TestScanPageMapEntriesMissingFileIsNotAnError(t *testing.T) {
 
 func TestLoadPageMapEntriesPrefersRecordedThenFallsBack(t *testing.T) {
 	pkg := t.TempDir()
-	mustWrite(t, filepath.Join(pkg, FrontendPageMapFile), `[
+	mustWrite(t, filepath.Join(pkg, AdminPageMapFile), `[
   {"component": "/demo/index", "module": "demo", "export": "DemoPage"},
   {"component": "/demo/extra", "module": "demo/extra", "export": "DemoExtraPage"}
 ]`)

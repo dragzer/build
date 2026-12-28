@@ -69,15 +69,7 @@ jobs:
           path: system
           token: ${{ github.token }}
 
-      - name: Set up Go
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: system/backend/go.mod
-          cache-dependency-path: system/backend/go.sum
-
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v4
-        with:
+      - name: Set up Go        uses: actions/setup-go@v5        with:          go-version-file: system/server/go.mod          cache-dependency-path: system/server/go.sum      - name: Set up pnpm        uses: pnpm/action-setup@v4        with:
           version: 12
 
       - name: Set up Node
@@ -99,53 +91,19 @@ jobs:
             ref=$(python3 -c "import yaml; d=yaml.safe_load(open('build/editions/${{ matrix.edition }}.yaml')); print([p['ref'] for p in d['plugins'] if p['id']=='$id'][0])")
             dzb assemble -workspace "$WORKSPACE_DIR" -repo "$repo" -ref "$ref" -include-tests -force
           done
-          cat "$WORKSPACE_DIR/.dragz-assemble-manifest.json"
-
-      - name: Backend checks and tests
-        working-directory: staging/backend
-        run: |
-          set -euo pipefail
-          bash scripts/check-imports.sh
-          bash scripts/check-migrations.sh
+          cat "$WORKSPACE_DIR/.dragz-assemble-manifest.json"      - name: Backend checks and tests        working-directory: staging/server        run: |          set -euo pipefail          bash scripts/check-imports.sh          bash scripts/check-migrations.sh
           bash scripts/check_fail_i18n.sh
           go build ./...
           go vet ./...
-          go test -race ./...
-
-      - name: Tenant isolation (real PostgreSQL)
-        working-directory: staging/backend
-        run: |
-          set -euo pipefail
-          bash scripts/verify-rls.sh
-
-      - name: OpenAPI golden check
-        run: |
-          set -euo pipefail
-          (cd "$WORKSPACE_DIR/backend" && go run ./cmd/gen-api \
-            -edition ${{ matrix.edition }} \
-            -golden-dir "$BUILD_DIR/golden/openapi")
-
-      - name: Frontend install, typecheck and tests
-        working-directory: staging/frontend/admin
-        run: |
-          set -euo pipefail
-          pnpm install --frozen-lockfile
-          pnpm run typecheck
+          go test -race ./...      - name: Tenant isolation (real PostgreSQL)        working-directory: staging/server        run: |          set -euo pipefail          bash scripts/verify-rls.sh
+      - name: OpenAPI golden check        run: |          set -euo pipefail          (cd "$WORKSPACE_DIR/server" && go run ./cmd/gen-api \            -edition ${{ matrix.edition }} \            -golden-dir "$BUILD_DIR/golden/openapi")      - name: Frontend install, typecheck and tests        working-directory: staging/admin        run: |          set -euo pipefail          pnpm install --frozen-lockfile          pnpm run typecheck
           pnpm exec vitest run
           pnpm build
 
       - name: Build target images (staging context)
         run: |
           set -euo pipefail
-          mkdir -p "$WORKSPACE_DIR/.build-assets/admin-web"
-          cp "$BUILD_DIR/targets/admin-web/nginx.admin.prod.conf" "$WORKSPACE_DIR/.build-assets/admin-web/"
-          docker build -f "$BUILD_DIR/targets/postgres/Dockerfile.postgres" -t dragz-postgres:ci "$WORKSPACE_DIR"
-          docker build -f "$BUILD_DIR/targets/backend/admin-api/Dockerfile" -t dragz-admin-api:ci "$WORKSPACE_DIR"
-          docker build -f "$BUILD_DIR/targets/backend/jobs-runner/Dockerfile" -t dragz-jobs-runner:ci "$WORKSPACE_DIR"
-          docker build -f "$BUILD_DIR/targets/admin-web/Dockerfile" -t dragz-admin-web:ci "$WORKSPACE_DIR"
-
-      - name: Compose smoke (ready probe)
-        run: |
+          mkdir -p "$WORKSPACE_DIR/.build-assets/admin-web"          cp "$BUILD_DIR/targets/admin-web/nginx.admin.prod.conf" "$WORKSPACE_DIR/.build-assets/admin-web/"          docker build -f "$BUILD_DIR/targets/postgres/Dockerfile.postgres" -t dragz-postgres:ci "$WORKSPACE_DIR"          docker build -f "$BUILD_DIR/targets/server/admin-api/Dockerfile" -t dragz-admin-api:ci "$WORKSPACE_DIR"          docker build -f "$BUILD_DIR/targets/server/jobs-runner/Dockerfile" -t dragz-jobs-runner:ci "$WORKSPACE_DIR"          docker build -f "$BUILD_DIR/targets/admin-web/Dockerfile" -t dragz-admin-web:ci "$WORKSPACE_DIR"      - name: Compose smoke (ready probe)        run: |
           set -euo pipefail
           # The job-level postgres service owns 5432 (and Postgres may also be
           # running on the runner), so remap every published compose port.
@@ -184,15 +142,7 @@ jobs:
           path: system
           token: ${{ github.token }}
 
-      - name: Set up Go
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: system/backend/go.mod
-          cache-dependency-path: system/backend/go.sum
-
-      - name: Build CLI from this checkout
-        working-directory: build
-        run: go build -o /usr/local/bin/dzb ./cmd/dzb
+      - name: Set up Go        uses: actions/setup-go@v5        with:          go-version-file: system/server/go.mod          cache-dependency-path: system/server/go.sum      - name: Build CLI from this checkout        working-directory: build        run: go build -o /usr/local/bin/dzb ./cmd/dzb
 
       - name: Run full -> core -> full smoke on one database
         env:
@@ -219,15 +169,7 @@ jobs:
           path: system
           token: ${{ github.token }}
 
-      - name: Set up Go
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: system/backend/go.mod
-          cache-dependency-path: system/backend/go.sum
-
-      - name: Resolve previous release lock
-        id: prev
-        env:
+      - name: Set up Go        uses: actions/setup-go@v5        with:          go-version-file: system/server/go.mod          cache-dependency-path: system/server/go.sum      - name: Resolve previous release lock        id: prev        env:
           GH_TOKEN: ${{ github.token }}
           PREVIOUS_RELEASE: ${{ inputs.previous_release || 'v0.1.4' }}
         run: |

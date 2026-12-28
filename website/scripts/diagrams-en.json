@@ -35,7 +35,7 @@
   "第三方身份源": "Third-party identity providers",
   "微信/企微/钉钉/飞书": "WeChat / WeCom / DingTalk / Feishu",
   "GitHub/Google/Apple 等": "GitHub / Google / Apple, etc.",
-  "内置编译期插件（backend/plugins/all/all.go）": "Built-in compile-time plugins (backend/plugins/all/all.go)",
+  "内置编译期插件（server/plugins/all/all.go）": "Built-in compile-time plugins (server/plugins/all/all.go)",
   "system 系统核心（Builtin）": "system Core (Builtin)",
   "notice 通知公告（可停用/卸载）": "notice Notifications (disable/uninstall allowed)",
   "member 会员中心（NoUninstall）": "member Center (NoUninstall)",

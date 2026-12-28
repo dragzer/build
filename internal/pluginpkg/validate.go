@@ -114,10 +114,10 @@ func collectPluginIssues(dir string, engine EngineContract, systemRoot string) [
 	}
 
 	// Backend layout.
-	backendDir := filepath.Join(dir, BackendDirName)
+	backendDir := filepath.Join(dir, ServerDirName)
 	goFiles := 0
 	if info, err := os.Stat(backendDir); err != nil || !info.IsDir() {
-		add(BackendDirName, "backend/ directory is required")
+		add(ServerDirName, "server/ directory is required")
 	} else {
 		_ = filepath.WalkDir(backendDir, func(path string, d os.DirEntry, err error) error {
 			if err != nil {
@@ -135,14 +135,14 @@ func collectPluginIssues(dir string, engine EngineContract, systemRoot string) [
 			return nil
 		})
 		if goFiles == 0 {
-			add(BackendDirName, "no Go source files found")
+			add(ServerDirName, "no Go source files found")
 		}
 	}
 
 	// Manifest-dependent checks (best effort even when the manifest is broken).
 	manifest, mErr := LoadManifestWithEngine(filepath.Join(dir, ManifestFileName), engine)
 	if mErr == nil {
-		layout := ResolveAdminFrontendLayout(dir)
+		layout := ResolveAdminLayout(dir)
 		for _, component := range manifest.AdminComponents() {
 			pageRel, err := componentToPageDir(component)
 			if err != nil {
@@ -150,7 +150,7 @@ func collectPluginIssues(dir string, engine EngineContract, systemRoot string) [
 				continue
 			}
 			if _, _, err := resolvePageSource(layout.PagesDir, pageRel); err != nil {
-				add("frontend", fmt.Sprintf("missing page for component %q: %v", component, err))
+				add("admin", fmt.Sprintf("missing page for component %q: %v", component, err))
 			}
 		}
 		// Meta.Version must match manifest.version.
@@ -168,7 +168,7 @@ func collectPluginIssues(dir string, engine EngineContract, systemRoot string) [
 		}
 		// Import prefixes.
 		allowed := append([]string(nil), engine.AllowedImportPrefixes...)
-		allowed = append(allowed, "dragz-admin/backend/plugins/"+manifest.ID)
+		allowed = append(allowed, "dragz-admin/server/plugins/"+manifest.ID)
 		goRequires := map[string]bool{}
 		for _, entry := range manifest.GoRequires {
 			if at := strings.LastIndex(entry, "@"); at > 0 {
@@ -198,7 +198,7 @@ func collectPluginIssues(dir string, engine EngineContract, systemRoot string) [
 					return nil
 				}
 				for _, imp := range imports {
-					if strings.HasPrefix(imp, "dragz-admin/backend/") {
+					if strings.HasPrefix(imp, "dragz-admin/server/") {
 						if !hasAnyPrefix(imp, allowed) {
 							add(relSlash, fmt.Sprintf("import %q is not in the host allowedImportPrefixes", imp))
 						}
@@ -288,14 +288,14 @@ func findMetaVersion(backendDir string) (string, string, bool) {
 }
 
 // hostGoModules returns the module paths required by the target system's
-// backend/go.mod. Plugins are compiled inside that module, so these packages
+// server/go.mod. Plugins are compiled inside that module, so these packages
 // are available without a manifest goRequires entry.
 func hostGoModules(systemRoot string) map[string]bool {
 	out := map[string]bool{}
 	if strings.TrimSpace(systemRoot) == "" {
 		return out
 	}
-	path := filepath.Join(systemRoot, "backend", "go.mod")
+	path := filepath.Join(systemRoot, "server", "go.mod")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return out

@@ -67,7 +67,7 @@ The core defaults for `defaultPreferences` are listed below (see the `Preference
 | `app` | `defaultHomePath` | `'/analytics'` | Default home page after logging in |
 | `app` | `locale` | `'zh-CN'` | Default language (corresponding to two sets of resources `zh-CN` / `en-US`) |
 | `app` | `timezone` | `'Asia/Shanghai'` | Display time zone on frontend |
-| `app` | `loginExpiredMode` | `'page'` | Login failure mode: `'page'` (clear the session and jump to login) or `'modal'` (retain the page status pop-up inline re-login box, see [request layer](/frontend/request-auth)) |
+| `app` | `loginExpiredMode` | `'page'` | Login failure mode: `'page'` (clear the session and jump to login) or `'modal'` (retain the page status pop-up inline re-login box, see [request layer](/admin/request-auth)) |
 | `app` | `enableRefreshToken` | `true` | Whether to allow 401 automatic refresh retries |
 | `app` | `enablePreferences` | `true` | Whether to allow the preference panel to be opened |
 | `app` | `enableCheckUpdates` | `true` | Check for new front-end version updates (`CheckUpdates` component) |

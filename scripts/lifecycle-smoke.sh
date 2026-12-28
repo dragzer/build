@@ -32,7 +32,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-[ -d "$SYSTEM_DIR/backend" ] || fail "SYSTEM_DIR=$SYSTEM_DIR does not look like a system checkout"
+[ -d "$SYSTEM_DIR/server" ] || fail "SYSTEM_DIR=$SYSTEM_DIR does not look like a system checkout"
 command -v "$DZB_BIN" >/dev/null 2>&1 || fail "dzb binary not found (set DZB_BIN)"
 
 assemble_edition() {
@@ -53,8 +53,8 @@ PY
 build_images() {
   local edition="$1" ws="$2"
   docker build -q -f "$BUILD_DIR/targets/postgres/Dockerfile.postgres" -t "dragz-postgres:$edition" "$ws" >/dev/null
-  docker build -q -f "$BUILD_DIR/targets/backend/admin-api/Dockerfile" -t "dragz-admin-api:$edition" "$ws" >/dev/null
-  docker build -q -f "$BUILD_DIR/targets/backend/jobs-runner/Dockerfile" -t "dragz-jobs-runner:$edition" "$ws" >/dev/null
+  docker build -q -f "$BUILD_DIR/targets/server/admin-api/Dockerfile" -t "dragz-admin-api:$edition" "$ws" >/dev/null
+  docker build -q -f "$BUILD_DIR/targets/server/jobs-runner/Dockerfile" -t "dragz-jobs-runner:$edition" "$ws" >/dev/null
   ok "built $edition images"
 }
 

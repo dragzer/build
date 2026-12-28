@@ -2,7 +2,7 @@
 
 [English](docs/en/README.md) | **中文**
 
-面向 dragzer 仓库家族（`dragzer/system`、`dragzer/notice`、`dragzer/member`）的独立构建、装配与发布工具。它是一个独立的 Go 模块（`github.com/dragzer/build`），从不 import 宿主模块：只通过文件与 system 检出交互（`backend/contracts/*.json`、`backend/plugins/all/all.go`、`frontend/admin/src/router/page-map.tsx` 等）。
+面向 dragzer 仓库家族（`dragzer/system`、`dragzer/notice`、`dragzer/member`）的独立构建、装配与发布工具。它是一个独立的 Go 模块（`github.com/dragzer/build`），从不 import 宿主模块：只通过文件与 system 检出交互（`server/contracts/*.json`、`server/plugins/all/all.go`、`admin/src/router/page-map.tsx` 等）。
 
 ## 目录结构
 
@@ -10,10 +10,10 @@
 cmd/dzb/      CLI：staging / assemble / validate / pack / new-plugin /
                         doctor / version-check / lock / settle / gen-openapi
 internal/pluginpkg/     纯文件操作实现与测试
-schemas/                system/backend/contracts/*.json 的缓存副本
+schemas/                system/server/contracts/*.json 的缓存副本
 editions/               core.yaml / standard.yaml / full.yaml 插件集
 golden/openapi/         各 edition 的 OpenAPI 金样文件
-targets/                backend/admin-api、backend/jobs-runner、admin-web、
+targets/                server/admin-api、server/jobs-runner、admin-web、
                         postgres 的 Dockerfile 与 build.sh（及未来应用目标）
 deploy/                 compose / k3s / dev / scripts / db（postgres-init.sql）
 bundle/                 deploy-bundle.tar.gz 与 BOM/SBOM 脚本
@@ -54,8 +54,8 @@ dzb gen-openapi -workspace /tmp/staging -edition full -golden-dir golden/openapi
 
 ## 关键契约
 
-- **Manifest**：插件仓根目录的 `manifest.json`，按目标 system 的 `backend/contracts/plugin-manifest.schema.json` 与 `engine.json` 校验（绝不按 CLI 常量校验），拒绝未知字段。
-- **前端布局**：`frontend/pages/...`、`frontend/shared/...`、`frontend/locales/{zh,en}.json`、`frontend/page-map.json`（旧单目标）或 `frontend/admin/` 下的同名路径；`frontend/shared` 会复制到 `frontend/admin/src/plugins/<id>/shared/`。
+- **Manifest**：插件仓根目录的 `manifest.json`，按目标 system 的 `server/contracts/plugin-manifest.schema.json` 与 `engine.json` 校验（绝不按 CLI 常量校验），拒绝未知字段。
+- **前端布局**：`admin/pages/...`、`admin/shared/...`、`admin/locales/{zh,en}.json`、`admin/page-map.json`（旧单目标）或 `admin/` 下的同名路径；`admin/shared` 会复制到 `admin/src/plugins/<id>/shared/`。
 - **Staging 清单**：每次装配都会写入/更新 `<staging>/.dragz-assemble-manifest.json`，记录各插件写入的文件。
 - **Docker 上下文**：每个业务镜像都以装配后的 staging 根目录为构建上下文；Dockerfile 位于 `targets/`，非源码资源复制到 `<staging>/.build-assets/<target>/`。
 - **锁文件**：`release.lock.json` 仅由 `dzb lock` 生成（引用解析为完整 commit SHA，并记录合并后的 go.mod/go.sum/pnpm-lock.yaml 哈希）。构建时校验哈希，从不改写锁文件。

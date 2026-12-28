@@ -2,7 +2,7 @@
 
 The front-end code of the plugin is divided into two parts:
 
-1. **Page-level components**: Normally placed under `src/pages/<plugin>/`, `src/router/page-map.tsx` is associated with the `Component` declared by the backend `Meta.Menus` (the same mechanism as the core page, see [Routing and menu driven](/frontend/routing-menu)).
+1. **Page-level components**: Normally placed under `src/pages/<plugin>/`, `src/router/page-map.tsx` is associated with the `Component` declared by the backend `Meta.Menus` (the same mechanism as the core page, see [Routing and menu driven](/admin/routing-menu)).
 2. **Shell level extension**: If the plugin not only provides independent pages, but also wants to inject things into the background public shell - such as the bell notification component on the right side of the top bar, the drop-down action of clicking the bell, the emergency notification marquee banner at the top of the list page, establishing a WebSocket persistent connection after logging in and closing it when logging out - these are all declared through the **`PluginUI`** contract of `src/plugins/registry.tsx`, and there is no need to change it. The core source code logic** of `HeaderWidgets.tsx` and `AdminLayout.tsx`.
 
 ## 1. Core design: The shell only recognizes the slot, not the specific plugin.
@@ -156,7 +156,7 @@ The plugin front-end does not need (and should not) judge by itself whether the 
 
 In the "independent plugin package" development mode (see [Independent packaging and delivery](/plugin/package)):
 
-- The plugin repository contains `frontend/pages/` (page code) and optional plugin front-end entry;
+- The plugin repository contains `admin/pages/` (page code) and optional plugin front-end entry;
 - When executing `dzb assemble` to integrate the plugin into the host frontend, if the plugin provides the `plugin-ui` default export file, the assembly tool will automatically insert the import and `pluginUI` array members in `src/plugins/registry.tsx` (using the `// scaffold:imports` and `// scaffold:insert` anchor points in the file), and patch `page-map.tsx`, `zh.json` / `en.json` at the same time.
 - This is why you should not delete the `// scaffold:imports` and `// scaffold:insert` anchor comments when manually modifying `registry.tsx` - after deletion, the automatic assembly and uninstallation cleaning will not be able to find the insertion position.
 
@@ -165,7 +165,7 @@ In the "independent plugin package" development mode (see [Independent packaging
 After modifying `registry.tsx` or the plugin session logic, run the existing unit test:
 
 ```bash
-cd frontend/admin
+cd admin
 pnpm exec vitest run src/plugins/registry.test.ts
 ```
 

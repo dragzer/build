@@ -6,7 +6,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 WORKSPACE_DIR="${WORKSPACE_DIR:-}"
 [ -n "$WORKSPACE_DIR" ] || { echo "WORKSPACE_DIR is required" >&2; exit 1; }
-WEB_DIR="$WORKSPACE_DIR/frontend/admin"
+WEB_DIR="$WORKSPACE_DIR/admin"
 command -v pnpm >/dev/null 2>&1 || { echo "pnpm not found" >&2; exit 1; }
 if [ ! -d "$WEB_DIR/node_modules" ]; then
   (cd "$WEB_DIR" && pnpm install --frozen-lockfile)

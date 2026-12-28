@@ -5,7 +5,7 @@
 #
 # OLD_SYSTEM_DIR must be a checkout of the previous release's system commit.
 # Releases up to v0.1.3 are pre-plugin-extraction trees that still bundle
-# notice/member under backend/plugins, so their images build straight from that
+# notice/member under server/plugins, so their images build straight from that
 # checkout. From v0.1.4 on the system tree no longer carries plugin sources, so
 # the previous release's staging is assembled from OLD_SYSTEM_DIR plus the
 # plugin pins in OLD_LOCK (that release's release.lock.json). The new system +
@@ -34,8 +34,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-[ -d "$SYSTEM_DIR/backend" ] || fail "SYSTEM_DIR=$SYSTEM_DIR does not look like a system checkout"
-[ -d "$OLD_SYSTEM_DIR/backend" ] || fail "OLD_SYSTEM_DIR=$OLD_SYSTEM_DIR does not look like a system checkout"
+[ -d "$SYSTEM_DIR/server" ] || fail "SYSTEM_DIR=$SYSTEM_DIR does not look like a system checkout"
+[ -d "$OLD_SYSTEM_DIR/server" ] || fail "OLD_SYSTEM_DIR=$OLD_SYSTEM_DIR does not look like a system checkout"
 command -v "$DZB_BIN" >/dev/null 2>&1 || fail "dzb binary not found (set DZB_BIN)"
 
 assemble_edition() {
@@ -70,14 +70,14 @@ PY
 
 # Releases up to v0.1.3 bundle the plugin sources in the system tree.
 old_tree_bundles_plugins() {
-  [ -d "$OLD_SYSTEM_DIR/backend/plugins/notice" ] && [ -d "$OLD_SYSTEM_DIR/backend/plugins/member" ]
+  [ -d "$OLD_SYSTEM_DIR/server/plugins/notice" ] && [ -d "$OLD_SYSTEM_DIR/server/plugins/member" ]
 }
 
 build_images() {
   local label="$1" context="$2"
   docker build -q -f "$BUILD_DIR/targets/postgres/Dockerfile.postgres" -t "dragz-postgres:$label" "$context" >/dev/null
-  docker build -q -f "$BUILD_DIR/targets/backend/admin-api/Dockerfile" -t "dragz-admin-api:$label" "$context" >/dev/null
-  docker build -q -f "$BUILD_DIR/targets/backend/jobs-runner/Dockerfile" -t "dragz-jobs-runner:$label" "$context" >/dev/null
+  docker build -q -f "$BUILD_DIR/targets/server/admin-api/Dockerfile" -t "dragz-admin-api:$label" "$context" >/dev/null
+  docker build -q -f "$BUILD_DIR/targets/server/jobs-runner/Dockerfile" -t "dragz-jobs-runner:$label" "$context" >/dev/null
   ok "built $label images"
 }
 

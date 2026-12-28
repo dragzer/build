@@ -9,7 +9,7 @@ import (
 
 func TestPackAssembleRoundTrip(t *testing.T) {
 	repo := t.TempDir()
-	backend := filepath.Join(repo, "backend")
+	backend := filepath.Join(repo, "server")
 	pluginDir := filepath.Join(backend, "plugins", "demo")
 	mustMkdir(t, pluginDir)
 	mustMkdir(t, filepath.Join(backend, "plugins", "all"))
@@ -18,8 +18,8 @@ func TestPackAssembleRoundTrip(t *testing.T) {
 	mustWrite(t, filepath.Join(backend, "plugins", "all", "all.go"), `package all
 
 import (
-	"dragz-admin/backend/internal/plugin"
-	"dragz-admin/backend/plugins/system"
+	"dragz-admin/server/internal/plugin"
+	"dragz-admin/server/plugins/system"
 )
 
 func All() []plugin.Plugin {
@@ -39,11 +39,11 @@ func All() []plugin.Plugin {
   "components": ["/demo/index"]
 }
 `)
-	pageDir := filepath.Join(repo, "frontend", "admin", "src", "pages", "demo")
+	pageDir := filepath.Join(repo, "admin", "src", "pages", "demo")
 	mustMkdir(t, pageDir)
 	mustWrite(t, filepath.Join(pageDir, "index.tsx"), "export function DemoPage() { return null }\n")
 
-	routerDir := filepath.Join(repo, "frontend", "admin", "src", "router")
+	routerDir := filepath.Join(repo, "admin", "src", "router")
 	mustMkdir(t, routerDir)
 	mustWrite(t, filepath.Join(routerDir, "page-map.tsx"), `export const pageMap = {
   '/legacy/index': null,
@@ -53,7 +53,7 @@ func All() []plugin.Plugin {
 	mustWrite(t, filepath.Join(routerDir, "page-map.test.tsx"), `const backendComponents=['/legacy/index'];
 `)
 
-	locDir := filepath.Join(repo, "frontend", "admin", "src", "locales")
+	locDir := filepath.Join(repo, "admin", "src", "locales")
 	mustMkdir(t, locDir)
 	mustWrite(t, filepath.Join(locDir, "en.json"), `{
   "pages": {
@@ -89,15 +89,15 @@ func All() []plugin.Plugin {
 
 	// Simulate a clean host that only has system registration.
 	repo2 := t.TempDir()
-	backend2 := filepath.Join(repo2, "backend")
+	backend2 := filepath.Join(repo2, "server")
 	mustMkdir(t, filepath.Join(backend2, "plugins", "all"))
 	mustMkdir(t, filepath.Join(backend2, "plugins", "system"))
 	mustWrite(t, filepath.Join(backend2, "plugins", "system", "plugin.go"), "package system\n")
 	mustWrite(t, filepath.Join(backend2, "plugins", "all", "all.go"), `package all
 
 import (
-	"dragz-admin/backend/internal/plugin"
-	"dragz-admin/backend/plugins/system"
+	"dragz-admin/server/internal/plugin"
+	"dragz-admin/server/plugins/system"
 )
 
 func All() []plugin.Plugin {
@@ -107,16 +107,16 @@ func All() []plugin.Plugin {
 	}
 }
 `)
-	mustMkdir(t, filepath.Join(repo2, "frontend", "admin", "src", "pages"))
-	mustMkdir(t, filepath.Join(repo2, "frontend", "admin", "src", "router"))
-	mustWrite(t, filepath.Join(repo2, "frontend", "admin", "src", "router", "page-map.tsx"), `export const pageMap = {
+	mustMkdir(t, filepath.Join(repo2, "admin", "src", "pages"))
+	mustMkdir(t, filepath.Join(repo2, "admin", "src", "router"))
+	mustWrite(t, filepath.Join(repo2, "admin", "src", "router", "page-map.tsx"), `export const pageMap = {
   '/profile/index': null,
 };
 `)
-	mustWrite(t, filepath.Join(repo2, "frontend", "admin", "src", "router", "page-map.test.tsx"), `const backendComponents=['/system/user/index'];
+	mustWrite(t, filepath.Join(repo2, "admin", "src", "router", "page-map.test.tsx"), `const backendComponents=['/system/user/index'];
 `)
-	mustMkdir(t, filepath.Join(repo2, "frontend", "admin", "src", "locales"))
-	mustWrite(t, filepath.Join(repo2, "frontend", "admin", "src", "locales", "en.json"), `{
+	mustMkdir(t, filepath.Join(repo2, "admin", "src", "locales"))
+	mustWrite(t, filepath.Join(repo2, "admin", "src", "locales", "en.json"), `{
   "pages": {
     "legacy": {
       "title": "Legacy"
@@ -124,7 +124,7 @@ func All() []plugin.Plugin {
   }
 }
 `)
-	mustWrite(t, filepath.Join(repo2, "frontend", "admin", "src", "locales", "zh.json"), `{
+	mustWrite(t, filepath.Join(repo2, "admin", "src", "locales", "zh.json"), `{
   "pages": {
     "legacy": {
       "title": "遗留"
@@ -147,18 +147,18 @@ func All() []plugin.Plugin {
 	if _, err := os.Stat(filepath.Join(backend2, "plugins", "demo", "plugin.go")); err != nil {
 		t.Fatalf("plugin.go: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(repo2, "frontend", "admin", "src", "pages", "demo", "index.tsx")); err != nil {
+	if _, err := os.Stat(filepath.Join(repo2, "admin", "src", "pages", "demo", "index.tsx")); err != nil {
 		t.Fatalf("page: %v", err)
 	}
 	allGo, _ := os.ReadFile(filepath.Join(backend2, "plugins", "all", "all.go"))
 	if !strings.Contains(string(allGo), "demo.Plugin{}") {
 		t.Fatalf("all.go not patched: %s", allGo)
 	}
-	pm, _ := os.ReadFile(filepath.Join(repo2, "frontend", "admin", "src", "router", "page-map.tsx"))
+	pm, _ := os.ReadFile(filepath.Join(repo2, "admin", "src", "router", "page-map.tsx"))
 	if !strings.Contains(string(pm), "'/demo/index'") {
 		t.Fatalf("page-map not patched: %s", pm)
 	}
-	en, _ := os.ReadFile(filepath.Join(repo2, "frontend", "admin", "src", "locales", "en.json"))
+	en, _ := os.ReadFile(filepath.Join(repo2, "admin", "src", "locales", "en.json"))
 	if !strings.Contains(string(en), `"demo"`) || !strings.Contains(string(en), "hello") {
 		t.Fatalf("en locale missing demo: %s", en)
 	}

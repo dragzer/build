@@ -131,77 +131,77 @@
     "message": "Multi-Tenant & SaaS Architecture",
     "description": "The label for the doc item '多租户与 SaaS 架构' in sidebar 'architecture', linking to the doc architecture/multi-tenant"
   },
-  "sidebar.backend.category.开发规范与实战": {
+  "sidebar.server.category.开发规范与实战": {
     "message": "Conventions & Tutorials",
-    "description": "The label for category '开发规范与实战' in sidebar 'backend'"
+    "description": "The label for category '开发规范与实战' in sidebar 'server'"
   },
-  "sidebar.backend.category.运行机制": {
+  "sidebar.server.category.运行机制": {
     "message": "Runtime Mechanisms",
-    "description": "The label for category '运行机制' in sidebar 'backend'"
+    "description": "The label for category '运行机制' in sidebar 'server'"
   },
-  "sidebar.backend.doc.后端开发规范": {
+  "sidebar.server.doc.后端开发规范": {
     "message": "Backend Conventions",
-    "description": "The label for the doc item '后端开发规范' in sidebar 'backend', linking to the doc backend/conventions"
+    "description": "The label for the doc item '后端开发规范' in sidebar 'server', linking to the doc server/conventions"
   },
-  "sidebar.backend.doc.手写 CRUD 实战": {
+  "sidebar.server.doc.手写 CRUD 实战": {
     "message": "Handwritten CRUD Tutorial",
-    "description": "The label for the doc item '手写 CRUD 实战' in sidebar 'backend', linking to the doc backend/crud-tutorial"
+    "description": "The label for the doc item '手写 CRUD 实战' in sidebar 'server', linking to the doc server/crud-tutorial"
   },
-  "sidebar.backend.doc.代码生成器 gen-module": {
+  "sidebar.server.doc.代码生成器 gen-module": {
     "message": "Code Generator (gen-module)",
-    "description": "The label for the doc item '代码生成器 gen-module' in sidebar 'backend', linking to the doc backend/codegen"
+    "description": "The label for the doc item '代码生成器 gen-module' in sidebar 'server', linking to the doc server/codegen"
   },
-  "sidebar.backend.doc.数据访问层与 sqlc": {
+  "sidebar.server.doc.数据访问层与 sqlc": {
     "message": "Data Access Layer & sqlc",
-    "description": "The label for the doc item '数据访问层与 sqlc' in sidebar 'backend', linking to the doc backend/store-sqlc"
+    "description": "The label for the doc item '数据访问层与 sqlc' in sidebar 'server', linking to the doc server/store-sqlc"
   },
-  "sidebar.backend.doc.错误码与国际化": {
+  "sidebar.server.doc.错误码与国际化": {
     "message": "Error Codes & i18n",
-    "description": "The label for the doc item '错误码与国际化' in sidebar 'backend', linking to the doc backend/error-i18n"
+    "description": "The label for the doc item '错误码与国际化' in sidebar 'server', linking to the doc server/error-i18n"
   },
-  "sidebar.backend.doc.定时任务全解": {
+  "sidebar.server.doc.定时任务全解": {
     "message": "Scheduled Jobs",
-    "description": "The label for the doc item '定时任务全解' in sidebar 'backend', linking to the doc backend/jobs"
+    "description": "The label for the doc item '定时任务全解' in sidebar 'server', linking to the doc server/jobs"
   },
-  "sidebar.backend.doc.安全、加密与限流": {
+  "sidebar.server.doc.安全、加密与限流": {
     "message": "Security, Encryption & Rate Limiting",
-    "description": "The label for the doc item '安全、加密与限流' in sidebar 'backend', linking to the doc backend/security"
+    "description": "The label for the doc item '安全、加密与限流' in sidebar 'server', linking to the doc server/security"
   },
-  "sidebar.backend.doc.测试与质量门禁": {
+  "sidebar.server.doc.测试与质量门禁": {
     "message": "Testing & Quality Gates",
-    "description": "The label for the doc item '测试与质量门禁' in sidebar 'backend', linking to the doc backend/quality"
+    "description": "The label for the doc item '测试与质量门禁' in sidebar 'server', linking to the doc server/quality"
   },
-  "sidebar.frontend.category.前端手册": {
+  "sidebar.admin.category.前端手册": {
     "message": "Frontend",
-    "description": "The label for category '前端手册' in sidebar 'frontend'"
+    "description": "The label for category '前端手册' in sidebar 'admin'"
   },
-  "sidebar.frontend.doc.前端工程概览": {
+  "sidebar.admin.doc.前端工程概览": {
     "message": "Frontend Overview",
-    "description": "The label for the doc item '前端工程概览' in sidebar 'frontend', linking to the doc frontend/overview"
+    "description": "The label for the doc item '前端工程概览' in sidebar 'admin', linking to the doc admin/overview"
   },
-  "sidebar.frontend.doc.路由与菜单驱动": {
+  "sidebar.admin.doc.路由与菜单驱动": {
     "message": "Routing & Menu-Driven Views",
-    "description": "The label for the doc item '路由与菜单驱动' in sidebar 'frontend', linking to the doc frontend/routing-menu"
+    "description": "The label for the doc item '路由与菜单驱动' in sidebar 'admin', linking to the doc admin/routing-menu"
   },
-  "sidebar.frontend.doc.请求层与会话同步": {
+  "sidebar.admin.doc.请求层与会话同步": {
     "message": "Request Layer & Session Sync",
-    "description": "The label for the doc item '请求层与会话同步' in sidebar 'frontend', linking to the doc frontend/request-auth"
+    "description": "The label for the doc item '请求层与会话同步' in sidebar 'admin', linking to the doc admin/request-auth"
   },
-  "sidebar.frontend.doc.通用组件与 CRUD 脚手架": {
+  "sidebar.admin.doc.通用组件与 CRUD 脚手架": {
     "message": "Shared Components & CRUD Scaffolding",
-    "description": "The label for the doc item '通用组件与 CRUD 脚手架' in sidebar 'frontend', linking to the doc frontend/components"
+    "description": "The label for the doc item '通用组件与 CRUD 脚手架' in sidebar 'admin', linking to the doc admin/components"
   },
-  "sidebar.frontend.doc.前端权限与国际化": {
+  "sidebar.admin.doc.前端权限与国际化": {
     "message": "Frontend Permissions & i18n",
-    "description": "The label for the doc item '前端权限与国际化' in sidebar 'frontend', linking to the doc frontend/permission-i18n"
+    "description": "The label for the doc item '前端权限与国际化' in sidebar 'admin', linking to the doc admin/permission-i18n"
   },
-  "sidebar.frontend.doc.禁用态规范与偏好设置": {
+  "sidebar.admin.doc.禁用态规范与偏好设置": {
     "message": "Disabled States & Preferences",
-    "description": "The label for the doc item '禁用态规范与偏好设置' in sidebar 'frontend', linking to the doc frontend/disabled-preferences"
+    "description": "The label for the doc item '禁用态规范与偏好设置' in sidebar 'admin', linking to the doc admin/disabled-preferences"
   },
-  "sidebar.frontend.doc.插件前端扩展机制": {
+  "sidebar.admin.doc.插件前端扩展机制": {
     "message": "Plugin Frontend Extension",
-    "description": "The label for the doc item '插件前端扩展机制' in sidebar 'frontend', linking to the doc frontend/plugin-ui"
+    "description": "The label for the doc item '插件前端扩展机制' in sidebar 'admin', linking to the doc admin/plugin-ui"
   },
   "sidebar.plugin.category.插件开发指南": {
     "message": "Plugin Development Guide",
@@ -225,7 +225,7 @@
   },
   "sidebar.plugin.doc.插件前端接入": {
     "message": "Plugin Frontend Integration",
-    "description": "The label for the doc item '插件前端接入' in sidebar 'plugin', linking to the doc plugin/frontend"
+    "description": "The label for the doc item '插件前端接入' in sidebar 'plugin', linking to the doc plugin/admin"
   },
   "sidebar.plugin.doc.跨插件通信": {
     "message": "Cross-Plugin Communication",
@@ -287,9 +287,9 @@
     "message": "Deployment & Ops",
     "description": "The label for category '部署运维' in sidebar 'deploy'"
   },
-  "sidebar.deploy.doc.Docker Compose 一键部署": {
-    "message": "One-Click Docker Compose Deployment",
-    "description": "The label for the doc item 'Docker Compose 一键部署' in sidebar 'deploy', linking to the doc deploy/docker"
+  "sidebar.deploy.doc.Docker Compose 部署": {
+    "message": "Docker Compose Deployment",
+    "description": "The label for the doc item 'Docker Compose 部署' in sidebar 'deploy', linking to the doc deploy/docker"
   },
   "sidebar.deploy.doc.本地源码开发部署": {
     "message": "Local Source Development",

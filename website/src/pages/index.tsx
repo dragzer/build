@@ -46,14 +46,14 @@ const sectionsZh: SectionItem[] = [
   {
     title: '后端手册',
     desc: '开发规范、手写 CRUD 实战、gen-module 代码生成、sqlc 数据访问、错误码 i18n、定时任务与 CI 门禁。',
-    to: '/backend/conventions',
+    to: '/server/conventions',
     tag: '8 篇',
     icon: 'M8 6l-5 6 5 6m8-12l5 6-5 6m-3-14l-2 16',
   },
   {
     title: '前端手册',
     desc: '菜单驱动动态路由、请求拦截与多标签页会话同步、ResourceCrudPage 脚手架、权限码与插件 UI 扩展。',
-    to: '/frontend/overview',
+    to: '/admin/overview',
     tag: '7 篇',
     icon: 'M3 4h18v16H3zm0 4h18M7 12l-2 2 2 2m4 0h5',
   },
@@ -80,7 +80,7 @@ const sectionsZh: SectionItem[] = [
   },
   {
     title: '部署运维',
-    desc: 'Docker Compose 一键部署与端口冲突、本地源码开发、K3s 生产部署、Prometheus 指标与上线安全清单。',
+    desc: 'Docker Compose 部署与端口冲突、本地源码开发、K3s 生产部署、Prometheus 指标与上线安全清单。',
     to: '/deploy/docker',
     tag: '4 篇',
     icon: 'M12 3c5 0 9 2.5 9 5.5v7C21 18.5 17 21 12 21s-9-2.5-9-5.5v-7C3 5.5 7 3 12 3zm-9 5.5c0 3 4 5.5 9 5.5s9-2.5 9-5.5',
@@ -119,14 +119,14 @@ const sectionsEn: SectionItem[] = [
   {
     title: 'Backend',
     desc: 'Conventions, handwritten CRUD tutorial, gen-module code generation, sqlc data access, error code i18n, scheduled jobs, and CI quality gates.',
-    to: '/backend/conventions',
+    to: '/server/conventions',
     tag: '8 guides',
     icon: 'M8 6l-5 6 5 6m8-12l5 6-5 6m-3-14l-2 16',
   },
   {
     title: 'Frontend',
     desc: 'Menu-driven dynamic routes, request interception and multi-tab session sync, ResourceCrudPage scaffolding, permission codes, and plugin UI extension.',
-    to: '/frontend/overview',
+    to: '/admin/overview',
     tag: '7 guides',
     icon: 'M3 4h18v16H3zm0 4h18M7 12l-2 2 2 2m4 0h5',
   },
@@ -193,7 +193,7 @@ const highlightsZh: HighlightItem[] = [
     title: '手写 CRUD 与代码生成实战',
     details:
       '从建表 RLS 迁移、原生 SQL 仓储与 Handler，到菜单、权限码、前端组件映射的完整落地步骤，也有 gen-module 提效工具。',
-    to: '/backend/crud-tutorial',
+    to: '/server/crud-tutorial',
     linkText: '进入开发实战',
   },
 ];
@@ -224,7 +224,7 @@ const highlightsEn: HighlightItem[] = [
     title: 'Handwritten CRUD & Code Generation',
     details:
       'End-to-end steps from RLS table migrations, raw SQL repositories and handlers, to menus, permission codes, and frontend component mapping, plus the gen-module generator.',
-    to: '/backend/crud-tutorial',
+    to: '/server/crud-tutorial',
     linkText: 'Start the Tutorial',
   },
 ];
@@ -251,7 +251,7 @@ bash deploy/scripts/up.sh
 
 # Or start infrastructure only and run the backend from source
 bash deploy/dev/infra.sh
-cd backend && go run ./cmd/admin-api \\
+cd server && go run ./cmd/admin-api \\
   -f etc/admin-api.local.yaml`,
         adminUi: 'Admin UI:',
         defaultAccount: 'Default credentials:',
@@ -273,7 +273,7 @@ cd backend && go run ./cmd/admin-api \\
       }
     : {
         pageTitle: '知序 开发手册',
-        pageDesc: '知序（dragz）插件式多租户后台底座使用手册与开发指南：Go · go-zero · PostgreSQL RLS · React 19',
+        pageDesc: '知序插件式多租户后台底座使用手册与开发指南：Go · go-zero · PostgreSQL RLS · React 19',
         badge: '官方文档 · 基于当前源码编写 · 共 65 篇专题',
         heroTitle: '知序 · 插件式多租户后台底座',
         heroSubtitle: 'Go · go-zero · PostgreSQL（RLS 多租户） · React 19 · Ant Design 6',
@@ -287,7 +287,7 @@ bash deploy/scripts/up.sh
 
 # 或仅起基础设施，源码热更后端
 bash deploy/dev/infra.sh
-cd backend && go run ./cmd/admin-api \\
+cd server && go run ./cmd/admin-api \\
   -f etc/admin-api.local.yaml`,
         adminUi: '管理后台：',
         defaultAccount: '默认账号：',

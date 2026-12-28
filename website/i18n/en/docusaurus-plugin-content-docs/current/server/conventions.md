@@ -6,7 +6,7 @@ This chapter summarizes the hierarchical boundaries, directory responsibilities,
 
 The dependency direction is strictly one-way: **`plugins/` → `platform/` → `kernel/`** (In addition, business code can use the shared basic package under `internal/`, but must comply with the following exception constraints).
 
-Rules enforced by `backend/scripts/check-imports.sh` (based on `go list -f '{{.ImportPath}}|{{join .Imports " "}}'`):
+Rules enforced by `server/scripts/check-imports.sh` (based on `go list -f '{{.ImportPath}}|{{join .Imports " "}}'`):
 
 | rules | Description | only exception |
 | --- | --- | --- |
@@ -41,7 +41,7 @@ The project uses go-zero `v1.10.3`, but only a very thin layer is used:
 | `logx` structured log | Do not use go-zero `sqlx` (use `database/sql` + pgx driver + sqlc) |
 | `core/stores/redis` as Redis configuration and client abstraction |  |
 
-Therefore, when adding a new interface, you do not need to write a `.api` file, but declare a `plugin.Route` (see [Handwritten CRUD practice](/backend/crud-tutorial)).
+Therefore, when adding a new interface, you do not need to write a `.api` file, but declare a `plugin.Route` (see [Handwritten CRUD practice](/server/crud-tutorial)).
 
 ## 3. Routing declaration specifications
 
@@ -71,10 +71,10 @@ Hard rules that must be followed (violation of any one will result in a failed l
 
 ## 4. OpenAPI document synchronization (zero-drift mandatory)
 
-The repository maintains a manual/script synchronization of the OpenAPI specification file `backend/api/openapi/openapi.json`. There is a hard gate in CI:
+The repository maintains a manual/script synchronization of the OpenAPI specification file `server/api/openapi/openapi.json`. There is a hard gate in CI:
 
 ```bash
-cd backend
+cd server
 go run ./cmd/gen-api
 git diff --exit-code -- api/openapi/openapi.json
 ```
@@ -90,7 +90,7 @@ git diff --exit-code -- api/openapi/openapi.json
 3. **Repository does not open implicit transactions with its own `BeginTx`**: uniformly use `DBTX(ctx, fallback)` or `sqlcstore.New(...)` with session DBTX (internally adjust `ctxkey.TxFrom(ctx)` to find transactions that have been opened by the `Tenant` middleware). When there is no transaction context, the query falls directly into the connection pool. Under FORCE RLS, the data cannot be found and fails to be closed (fail-closed), instead of bypassing RLS.
 4. **Cross-tenant/platform-level background operations explicitly apply for bypass**: Migration, platform super-management cross-tenant query, and global cleanup tasks must explicitly use `ctxkey.WithRLSBypass(ctx, true)` + `ctx.SchemaDB` / `ctx.PlatformDB` to start the transaction. You cannot save the effort and switch the request to the BYPASSRLS role by default.
 5. **Don’t confuse the two migration systems**:
-   - Core baseline migration: `backend/migrations/NNN_snake_name.sql` (strictly three-digit prefix and unique, `scripts/check-migrations.sh` check; the file name is fixed, the content checksum falls into the `schema_migration` table, **The executed migration file is strictly prohibited from modifying the existing historical file corresponding to the checksum** - for new fields, please write a new migration file or process it according to the current warehouse baseline merge specification).
+   - Core baseline migration: `server/migrations/NNN_snake_name.sql` (strictly three-digit prefix and unique, `scripts/check-migrations.sh` check; the file name is fixed, the content checksum falls into the `schema_migration` table, **The executed migration file is strictly prohibited from modifying the existing historical file corresponding to the checksum** - for new fields, please write a new migration file or process it according to the current warehouse baseline merge specification).
    - Plugin migration: `plugins/<id>/migrations/<version>_<name>.sql`, embedded through `go:embed` and back to `[]plugin.Migration` in `Migrations()`. The version number is compared in lexicographic order of strings. **It is strictly prohibited to include the `$1` placeholder** (the engine uses the pgx simple protocol to execute multiple SQLs at one time). The applied file's checksum is also verified and cannot be tampered with. See [Plugin database migration](/plugin/migration) for details.
 
 ## 6. Naming and coding style
@@ -98,12 +98,12 @@ git diff --exit-code -- api/openapi/openapi.json
 - The Go code follows `gofmt` (CI fails directly for `gofmt -l .` non-empty) and `go vet ./...` with zero warnings.
 - The package name is a short lowercase word, the table name and column name are `lower_snake_case`, the Go field is `CamelCase` and the `json:"lowerCamel"` tag is written explicitly (response fields are unified in small camel case JSON).
 - The interface parameter request body uses `platform/httpx.Decode(w, r, &req)` (core `httpapi` uses `decode` thin packaging internally); the response is unified `httpx.OK` / `httpx.Fail` (core internal `ok`/`fail`). **It is forbidden to handwrite `json.NewEncoder(w).Encode(...)` to output non-standard structures**.
-- Error messages always use i18n message ID (such as `"errors.notice_fields_invalid"`), and must exist in both `internal/pkg/i18n/locale/zh.json` and `en.json`. `scripts/check_fail_i18n.sh` will scan and compare. See [Error codes and internationalization](/backend/error-i18n) for details.
+- Error messages always use i18n message ID (such as `"errors.notice_fields_invalid"`), and must exist in both `internal/pkg/i18n/locale/zh.json` and `en.json`. `scripts/check_fail_i18n.sh` will scan and compare. See [Error codes and internationalization](/server/error-i18n) for details.
 
 ## 7. Pre-submit self-check command
 
 ```bash
-cd backend
+cd server
 gofmt -w .
 go vet ./...
 go build ./...
@@ -114,4 +114,4 @@ bash scripts/check_fail_i18n.sh
 go run ./cmd/gen-api && git diff --exit-code -- api/openapi/openapi.json
 ```
 
-A complete description of the local pre-commit checks and CI matrix can be found at [Testing and Quality Access Control](/backend/quality).
+A complete description of the local pre-commit checks and CI matrix can be found at [Testing and Quality Access Control](/server/quality).

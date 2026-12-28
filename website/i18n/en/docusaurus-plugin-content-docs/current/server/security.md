@@ -4,7 +4,7 @@ This chapter summarizes the implementation location and parameter details of var
 
 ## 1. Sensitive configuration encryption: `SecretBox`
 
-Source code: `backend/internal/security/secretbox.go`.
+Source code: `server/internal/security/secretbox.go`.
 
 `client_secret` for third-party social login, `AccessKey/SecretKey` for storage configuration, email SMTP password, SMS gateway key, etc. ** cannot be stored in plain text** and are uniformly encrypted using `SecretBox`.
 
@@ -68,7 +68,7 @@ Key points of security semantics:
 
 ## 4. Interface current limit (RateLimit)
 
-Source code: `backend/internal/httpapi/ratelimit.go`.
+Source code: `server/internal/httpapi/ratelimit.go`.
 
 ### 4.1 Algorithm and downgrade strategy
 

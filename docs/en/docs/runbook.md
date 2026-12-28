@@ -63,8 +63,8 @@ merging. Release tags (`v*`) are pushed from `main` only after the full
 
 `Integration` runs these on every push/PR/dispatch:
 
-- per-edition backend/frontend tests, OpenAPI golden check, real PostgreSQL
-  RLS script (`backend/scripts/verify-rls.sh`), image builds and compose smoke
+- per-edition server/admin tests, OpenAPI golden check, real PostgreSQL
+  RLS script (`server/scripts/verify-rls.sh`), image builds and compose smoke
   (`/api/ready`);
 - `Lifecycle`: `full -> core -> full` on one database volume, verifying
   plugin menu/route/plugin leakage is hidden in `core`, grants, menus, job row

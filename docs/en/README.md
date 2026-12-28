@@ -5,8 +5,8 @@
 Standalone build, assembly and release tooling for the dragzer repository family
 (`dragzer/system`, `dragzer/notice`, `dragzer/member`). It is an independent Go
 module (`github.com/dragzer/build`) and never imports the host module: it talks
-to a system checkout through files (`backend/contracts/*.json`,
-`backend/plugins/all/all.go`, `frontend/admin/src/router/page-map.tsx`, ...).
+to a system checkout through files (`server/contracts/*.json`,
+`server/plugins/all/all.go`, `admin/src/router/page-map.tsx`, ...).
 
 ## Layout
 
@@ -14,11 +14,11 @@ to a system checkout through files (`backend/contracts/*.json`,
 cmd/dzb/      CLI: staging / assemble / validate / pack / new-plugin /
                         doctor / version-check / lock / settle / gen-openapi
 internal/pluginpkg/     pure file-operation implementation + tests
-schemas/                cached copy of system/backend/contracts/*.json
+schemas/                cached copy of system/server/contracts/*.json
 editions/               core.yaml / standard.yaml / full.yaml plugin sets
 golden/openapi/         per-edition OpenAPI golden files
-targets/                Dockerfiles + build.sh for backend/admin-api,
-                        backend/jobs-runner, admin-web, postgres (and future app targets)
+targets/                Dockerfiles + build.sh for server/admin-api,
+                        server/jobs-runner, admin-web, postgres (and future app targets)
 deploy/                 compose / k3s / dev / scripts / db (postgres-init.sql)
 bundle/                 deploy-bundle.tar.gz + BOM/SBOM scripts
 scripts/                stage-4 compose smoke tests (lifecycle, upgrade, shared lib)
@@ -58,12 +58,12 @@ dzb gen-openapi -workspace /tmp/staging -edition full -golden-dir golden/openapi
 ## Key contracts
 
 - **Manifest**: `manifest.json` at plugin repo root, validated against the
-  target system's `backend/contracts/plugin-manifest.schema.json` and
+  target system's `server/contracts/plugin-manifest.schema.json` and
   `engine.json` (never against CLI constants). Unknown fields are rejected.
-- **Frontend layout**: `frontend/pages/...`, `frontend/shared/...`,
-  `frontend/locales/{zh,en}.json`, `frontend/page-map.json` (legacy
-  single-target) or the same paths under `frontend/admin/`. `frontend/shared`
-  is copied to `frontend/admin/src/plugins/<id>/shared/`.
+- **Frontend layout**: `admin/pages/...`, `admin/shared/...`,
+  `admin/locales/{zh,en}.json`, `admin/page-map.json` (legacy
+  single-target) or the same paths under `admin/`. `admin/shared`
+  is copied to `admin/src/plugins/<id>/shared/`.
 - **Staging manifest**: every assembly writes/updates
   `<staging>/.dragz-assemble-manifest.json` with the files each plugin wrote.
 - **Docker context**: every business image builds with the assembled staging

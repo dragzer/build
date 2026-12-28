@@ -16,9 +16,9 @@ OPTS=(-i "$SSH_KEY" -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes -o
 require_workspace
 
 log "Deploying tag $TAG to $SERVER"
-ssh "${OPTS[@]}" "$SERVER" 'sudo mkdir -p /opt/dragz && sudo chown -R "$(id -un)":"$(id -gn)" /opt/dragz && mkdir -p /opt/dragz/backend/migrations'
+ssh "${OPTS[@]}" "$SERVER" 'sudo mkdir -p /opt/dragz && sudo chown -R "$(id -un)":"$(id -gn)" /opt/dragz && mkdir -p /opt/dragz/server/migrations'
 scp "${OPTS[@]}" -r "$DEPLOY_DIR" "$SERVER:/opt/dragz/"
-scp "${OPTS[@]}" "$BACKEND_DIR"/migrations/*.sql "$SERVER:/opt/dragz/backend/migrations/"
+scp "${OPTS[@]}" "$SERVER_DIR"/migrations/*.sql "$SERVER:/opt/dragz/server/migrations/"
 ssh "${OPTS[@]}" "$SERVER" 'sudo bash /opt/dragz/deploy/k3s/scripts/deploy-app.sh'
 
 log "Current rollout state"

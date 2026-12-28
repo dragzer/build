@@ -4,11 +4,11 @@ dragz's data access layer consists of three parts:
 
 1. **PostgreSQL 16**: The only database engine that relies heavily on **Row Level Security (RLS)** and session parameters `app.tenant_id` / `app.rls_bypass`.
 2. **`database/sql` + pgx v5**: Unify the underlying driver interface (**does not use** go-zero's `sqlx`). The project has three independent database connection pool roles: `ctx.DB` (running limited role `dragz_app`), `ctx.SchemaDB` (migration/owner role `dragz_migrate`), `ctx.PlatformDB` (bypass role `dragz_platform`).
-3. **sqlc v2**: Compile `backend/queries/*.sql` into type-safe Go code to `internal/store/sqlc` (package name `sqlcstore`). The Repository layer encapsulates transaction routing, error mapping and domain logic on top of it.
+3. **sqlc v2**: Compile `server/queries/*.sql` into type-safe Go code to `internal/store/sqlc` (package name `sqlcstore`). The Repository layer encapsulates transaction routing, error mapping and domain logic on top of it.
 
 ## 1. How to pass transaction context to query (core mechanism)
 
-This is the most subtle and easily misunderstood aspect of the entire storage layer. Related documents: `backend/internal/store/session_dbtx.go`.
+This is the most subtle and easily misunderstood aspect of the entire storage layer. Related documents: `server/internal/store/session_dbtx.go`.
 
 ### 1.1 Why Repository is not bound to fixed connections when it is constructed
 
@@ -42,7 +42,7 @@ So:
 - **HTTP Protected Request** (Non-Public): Transactions with `Tenant` middleware automatically (`Tenant` middleware is also responsible for committing/rolling back according to HTTP status code, >=500 or panic rolling back, and the rest committing, see [Request processing chain and transactions](/architecture/request-pipeline)).
 - **Background tasks/event subscriptions/`Public: true` but need to check the database interface**: there is no automatic `Tenant` transaction, you need to **explicitly open the transaction** in the Repository or Service method and set the correct session variables (refer to the template in Section 4 below).
 
-## 2. Detailed explanation of sqlc configuration (`backend/sqlc.yaml`)
+## 2. Detailed explanation of sqlc configuration (`server/sqlc.yaml`)
 
 ```yaml
 version: "2"
@@ -80,7 +80,7 @@ sql:
 
 ### 3.1 Add SQL files under `queries/`
 
-For example `backend/queries/demo_order.sql`:
+For example `server/queries/demo_order.sql`:
 
 ```sql
 -- name: ListDemoOrders :many
@@ -117,7 +117,7 @@ Writing specifications:
 ### 3.2 Run, generate and write Repository
 
 ```bash
-cd backend
+cd server
 sqlc generate
 ```
 

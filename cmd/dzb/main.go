@@ -1,14 +1,7 @@
 // Command dzb is the standalone build CLI for the dragzer repository
 // family. It assembles plugin repositories into a system checkout, validates
 // plugin repositories, packs delivery zips, scaffolds new plugins, checks
-// contracts/locks, and generates/compares per-edition OpenAPI golden files.
-//
-// It never imports the host module; it talks to a system checkout through
-// files (backend/contracts/*.json, plugins/all/all.go, page-map.tsx, ...).
-package main
-
-import (
-	"bytes"
+// contracts/locks, and generates/compares per-edition OpenAPI golden files.//// It never imports the host module; it talks to a system checkout through// files (server/contracts/*.json, plugins/all/all.go, page-map.tsx, ...).package mainimport (	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -125,16 +118,7 @@ func resolveHost(workspace string) (pluginpkg.HostPaths, error) {
 		return pluginpkg.ResolveHostPaths("")
 	}
 	abs, err := filepath.Abs(workspace)
-	if err != nil {
-		return pluginpkg.HostPaths{}, err
-	}
-	backend := filepath.Join(abs, "backend")
-	if _, err := os.Stat(filepath.Join(backend, "plugins", "all", "all.go")); err != nil {
-		return pluginpkg.HostPaths{}, fmt.Errorf("workspace %s is not a system tree (missing backend/plugins/all/all.go)", abs)
-	}
-	return pluginpkg.HostPaths{RepoRoot: abs, BackendRoot: backend}, nil
-}
-
+	if err != nil {		return pluginpkg.HostPaths{}, err	}	backend := filepath.Join(abs, "server")	if _, err := os.Stat(filepath.Join(backend, "plugins", "all", "all.go")); err != nil {		return pluginpkg.HostPaths{}, fmt.Errorf("workspace %s is not a system tree (missing server/plugins/all/all.go)", abs)	}	return pluginpkg.HostPaths{RepoRoot: abs, BackendRoot: backend}, nil}
 func cmdStaging(args []string) error {
 	fs := newFlagSet("staging")
 	system := fs.String("system", defaultSystemDir(), "system checkout to export")
@@ -193,14 +177,7 @@ func cmdAssemble(args []string) error {
 	}
 	if fs.NArg() > 0 {
 		return fmt.Errorf("unexpected arguments: %v", fs.Args())
-	}
-	ws := strings.TrimSpace(*workspace)
-	if ws != "" {
-		if _, err := os.Stat(filepath.Join(ws, "backend", "plugins", "all", "all.go")); os.IsNotExist(err) && strings.TrimSpace(*systemDir) != "" {
-			if err := pluginpkg.CreateStaging(pluginpkg.StagingOptions{
-				SystemDir: *systemDir, Ref: *systemRef, Dest: ws, Force: *force,
-			}); err != nil {
-				return err
+	}	ws := strings.TrimSpace(*workspace)	if ws != "" {		if _, err := os.Stat(filepath.Join(ws, "server", "plugins", "all", "all.go")); os.IsNotExist(err) && strings.TrimSpace(*systemDir) != "" {			if err := pluginpkg.CreateStaging(pluginpkg.StagingOptions{				SystemDir: *systemDir, Ref: *systemRef, Dest: ws, Force: *force,			}); err != nil {				return err
 			}
 		}
 	}
@@ -258,14 +235,7 @@ func defaultSystemDir() string {
 	return "."
 }
 
-func cmdValidate(args []string) error {
-	fs := newFlagSet("validate")
-	dir := fs.String("dir", ".", "plugin repository directory")
-	system := fs.String("system", defaultSystemDir(), "target system checkout (its backend/contracts/engine.json is authoritative)")
-	fs.Usage = func() { fmt.Fprintln(os.Stderr, "usage: dzb validate -dir PLUGIN_DIR -system SYSTEM_DIR") }
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
+func cmdValidate(args []string) error {	fs := newFlagSet("validate")	dir := fs.String("dir", ".", "plugin repository directory")	system := fs.String("system", defaultSystemDir(), "target system checkout (its server/contracts/engine.json is authoritative)")	fs.Usage = func() { fmt.Fprintln(os.Stderr, "usage: dzb validate -dir PLUGIN_DIR -system SYSTEM_DIR") }	if err := fs.Parse(args); err != nil {		return err	}
 	manifest, err := pluginpkg.ValidatePluginDir(*dir, *system)
 	if err != nil {
 		return err
@@ -531,14 +501,7 @@ func cmdGenOpenAPI(args []string) error {
 	}
 	tmpPath := tmp.Name()
 	_ = tmp.Close()
-	defer os.Remove(tmpPath)
-
-	cmd := exec.Command("go", "run", "./cmd/gen-api", "-out", tmpPath)
-	cmd.Dir = filepath.Join(*workspace, "backend")
-	cmd.Env = os.Environ()
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
+	defer os.Remove(tmpPath)	cmd := exec.Command("go", "run", "./cmd/gen-api", "-out", tmpPath)	cmd.Dir = filepath.Join(*workspace, "server")	cmd.Env = os.Environ()	var stdout, stderr bytes.Buffer	cmd.Stdout = &stdout	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("go run ./cmd/gen-api: %w: %s", err, strings.TrimSpace(stderr.String()+stdout.String()))
 	}

@@ -3,19 +3,7 @@
 [English](../../en/docs/contracts.md) | **中文**
 
 ```
-plugin-repo/
-├─ manifest.json            # manifestSchemaVersion, id, name, version, dependsOn,
-│                           # engineRange, components, frontends, goRequires, npmDependencies
-├─ backend/                 # package <id>；不得含 go.mod/go.sum/package.json/lockfile
-│  ├─ plugin.go             # Meta.Version 必须等于 manifest.version
-│  ├─ queries/ sqlc/ sqlc.yaml core-schema.sql   # 插件自有 sqlc（可选）
-│  └─ migrations/NNN_*.sql
-├─ frontend/
-│  ├─ pages/...             # 管理后台页面（或 frontend/admin/pages/...）
-│  ├─ shared/...            # 复制到 shell 的 src/plugins/<id>/shared/
-│  ├─ locales/{zh,en}.json  # pages.<id>* 片段
-│  └─ page-map.json
-├─ deploy/run.sh            # 本地工作区装配 + 部署包
+plugin-repo/├─ manifest.json            # manifestSchemaVersion, id, name, version, dependsOn,│                           # engineRange, components, frontends, goRequires, npmDependencies├─ server/                 # package <id>；不得含 go.mod/go.sum/package.json/lockfile│  ├─ plugin.go             # Meta.Version 必须等于 manifest.version│  ├─ queries/ sqlc/ sqlc.yaml core-schema.sql   # 插件自有 sqlc（可选）│  └─ migrations/NNN_*.sql├─ admin/│  ├─ pages/...             # 管理后台页面（或 admin/pages/...）│  ├─ shared/...            # 复制到 shell 的 src/plugins/<id>/shared/│  ├─ locales/{zh,en}.json  # pages.<id>* 片段│  └─ page-map.json├─ deploy/run.sh            # 本地工作区装配 + 部署包
 └─ .github/workflows/ci.yml # 调用 dragzer/build/.github/workflows/plugin-ci.yml@<sha>
 ```
 

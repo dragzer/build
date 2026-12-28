@@ -33,7 +33,7 @@ fi
 if [ "$WITH_WEB" = "1" ]; then
   build_web
 elif [ ! -f "$WEB_DIR/dist/index.html" ]; then
-  warn "frontend/admin/dist missing and --no-web given — the web image will fail to build"
+  warn "admin/dist missing and --no-web given — the web image will fail to build"
 fi
 
 UP_ARGS=(up -d)

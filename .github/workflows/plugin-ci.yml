@@ -68,15 +68,7 @@ jobs:
           path: system
           token: ${{ secrets.system_token || github.token }}
 
-      - name: Set up Go
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: system/backend/go.mod
-          cache-dependency-path: system/backend/go.sum
-
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v4
-        with:
+      - name: Set up Go        uses: actions/setup-go@v5        with:          go-version-file: system/server/go.mod          cache-dependency-path: system/server/go.sum      - name: Set up pnpm        uses: pnpm/action-setup@v4        with:
           version: 12
 
       - name: Set up Node
@@ -96,47 +88,15 @@ jobs:
           dzb version
 
       - name: Validate plugin against target system
-        run: dzb validate -dir "$PLUGIN_PATH" -system system
-
-      - name: sqlc generate zero diff (plugin-owned schema)
-        if: ${{ hashFiles(format('{0}/backend/sqlc.yaml', inputs.plugin_path)) != '' }}
-        working-directory: ${{ inputs.plugin_path }}
-        run: |
-          set -euo pipefail
-          go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
-          (cd backend && "$(go env GOPATH)/bin/sqlc" generate)
-          if [ -n "$(git status --porcelain -- backend/sqlc backend/queries)" ]; then
-            git status --short -- backend/sqlc backend/queries
-            echo "::error::sqlc generate produced a diff; commit the generated code"
-            exit 1
-          fi
-
+        run: dzb validate -dir "$PLUGIN_PATH" -system system      - name: sqlc generate zero diff (plugin-owned schema)        if: ${{ hashFiles(format('{0}/server/sqlc.yaml', inputs.plugin_path)) != '' }}        working-directory: ${{ inputs.plugin_path }}        run: |          set -euo pipefail          go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1          (cd server && "$(go env GOPATH)/bin/sqlc" generate)          if [ -n "$(git status --porcelain -- server/sqlc server/queries)" ]; then            git status --short -- server/sqlc server/queries            echo "::error::sqlc generate produced a diff; commit the generated code"            exit 1          fi
       - name: Assemble staging tree (with plugin tests)
         run: |
           set -euo pipefail
           dzb assemble \
             -workspace staging -system system -system-ref "${{ inputs.system_ref }}" \
             -dir "$PLUGIN_PATH" -include-tests -force
-          grep -q "$PLUGIN_ID" staging/.dragz-assemble-manifest.json
-
-      - name: Import boundary check
-        working-directory: staging/backend
-        run: bash scripts/check-imports.sh
-
-      - name: Build, vet and test plugin packages
-        working-directory: staging/backend
-        run: |
-          set -euo pipefail
-          go build ./...
-          go vet ./...
-          go test -race ./plugins/${PLUGIN_ID}/...
-
-      - name: Frontend typecheck and plugin tests
-        working-directory: staging/frontend/admin
-        run: |
-          set -euo pipefail
-          pnpm install --frozen-lockfile
-          pnpm run typecheck
+          grep -q "$PLUGIN_ID" staging/.dragz-assemble-manifest.json      - name: Import boundary check        working-directory: staging/server        run: bash scripts/check-imports.sh      - name: Build, vet and test plugin packages        working-directory: staging/server        run: |          set -euo pipefail          go build ./...          go vet ./...
+          go test -race ./plugins/${PLUGIN_ID}/...      - name: Frontend typecheck and plugin tests        working-directory: staging/admin        run: |          set -euo pipefail          pnpm install --frozen-lockfile          pnpm run typecheck
           pnpm exec vitest run src/pages src/plugins
 
       - name: Check deploy/run.sh syntax

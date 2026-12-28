@@ -228,7 +228,7 @@ func VersionCheck(systemDir string, pluginDirs map[string]string, lockPath strin
 			issues = append(issues, fmt.Sprintf("plugin %s: %v", id, err))
 			continue
 		}
-		if metaVersion, _, ok := findMetaVersion(filepath.Join(dir, BackendDirName)); ok && metaVersion != manifest.Version {
+		if metaVersion, _, ok := findMetaVersion(filepath.Join(dir, ServerDirName)); ok && metaVersion != manifest.Version {
 			issues = append(issues, fmt.Sprintf("plugin %s: Meta.Version %q != manifest.version %q", id, metaVersion, manifest.Version))
 		}
 		if lock != nil {

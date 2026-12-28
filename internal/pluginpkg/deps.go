@@ -83,7 +83,7 @@ func parseGoRequires(entries []string) ([]goRequire, error) {
 	return out, nil
 }
 
-// hostGoRequires parses backend/go.mod into module path → required version.
+// hostGoRequires parses server/go.mod into module path → required version.
 func hostGoRequires(goModPath string) (map[string]string, error) {
 	data, err := os.ReadFile(goModPath)
 	if err != nil {
@@ -125,7 +125,7 @@ func missingGoRequires(backendRoot string, entries []string) ([]goRequire, error
 	return missing, nil
 }
 
-// ensureGoRequires verifies manifest.goRequires against backend/go.mod. With
+// ensureGoRequires verifies manifest.goRequires against server/go.mod. With
 // sync it runs `go get` for missing modules; without sync it returns an error
 // listing the exact command.
 func ensureGoRequires(ctx context.Context, backendRoot string, entries []string, sync bool) error {
@@ -144,7 +144,7 @@ func ensureGoRequires(ctx context.Context, backendRoot string, entries []string,
 		labels = append(labels, arg)
 	}
 	if !sync {
-		return fmt.Errorf("missing Go modules in backend/go.mod: %s; run \"cd backend && go get %s\" or pass -sync-deps",
+		return fmt.Errorf("missing Go modules in server/go.mod: %s; run \"cd server && go get %s\" or pass -sync-deps",
 			strings.Join(labels, ", "), strings.Join(args, " "))
 	}
 	out, runErr := depRunner(ctx, backendRoot, "go", append([]string{"get"}, args...)...)
@@ -158,7 +158,7 @@ func ensureGoRequires(ctx context.Context, backendRoot string, entries []string,
 		for _, req := range still {
 			labels = append(labels, req.Path+"@"+req.Version)
 		}
-		return fmt.Errorf("go get finished but backend/go.mod still misses: %s", strings.Join(labels, ", "))
+		return fmt.Errorf("go get finished but server/go.mod still misses: %s", strings.Join(labels, ", "))
 	}
 	return nil
 }
@@ -169,7 +169,7 @@ type npmPackageFile struct {
 }
 
 // ensureNpmDependencies verifies manifest.npmDependencies against
-// frontend/admin/package.json. With sync it merges missing entries and runs
+// admin/package.json. With sync it merges missing entries and runs
 // `npm install`; without sync it returns an error listing the exact command.
 func ensureNpmDependencies(ctx context.Context, repoRoot string, deps map[string]string, sync bool) error {
 	return ensureNpmDependenciesMode(ctx, repoRoot, deps, sync, false)
@@ -183,7 +183,7 @@ func ensureNpmDependenciesMode(ctx context.Context, repoRoot string, deps map[st
 	if len(deps) == 0 {
 		return nil
 	}
-	adminDir := filepath.Join(repoRoot, "frontend", "admin")
+	adminDir := filepath.Join(repoRoot, "admin")
 	pkgPath := filepath.Join(adminDir, "package.json")
 	present, err := readNpmPackages(pkgPath)
 	if err != nil {
@@ -207,7 +207,7 @@ func ensureNpmDependenciesMode(ctx context.Context, repoRoot string, deps map[st
 		return nil
 	}
 	if !sync {
-		return fmt.Errorf("missing npm packages in frontend/admin/package.json: %s; run \"cd frontend/admin && pnpm install %s\" or pass -sync-deps",
+		return fmt.Errorf("missing npm packages in admin/package.json: %s; run \"cd admin && pnpm install %s\" or pass -sync-deps",
 			strings.Join(labels, ", "), strings.Join(labels, " "))
 	}
 	if err := mergePackageDependencies(pkgPath, missing); err != nil {

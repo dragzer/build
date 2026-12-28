@@ -8,7 +8,7 @@ import (
 )
 
 // EngineContract is the machine-readable host contract stored in
-// <system>/backend/contracts/engine.json. The build CLI always validates a
+// <system>/server/contracts/engine.json. The build CLI always validates a
 // plugin against the contract of the target system checkout, never against
 // whatever version the CLI itself was compiled with.
 type EngineContract struct {
@@ -21,7 +21,7 @@ type EngineContract struct {
 // EngineContractPath returns the canonical location of engine.json inside a
 // system checkout.
 func EngineContractPath(systemRoot string) string {
-	return filepath.Join(systemRoot, "backend", "contracts", "engine.json")
+	return filepath.Join(systemRoot, "server", "contracts", "engine.json")
 }
 
 // LoadEngineContract reads and validates engine.json from a system checkout.
@@ -63,7 +63,7 @@ func (c EngineContract) Validate() error {
 // ManifestSchemaPath returns the canonical location of the manifest schema
 // inside a system checkout.
 func ManifestSchemaPath(systemRoot string) string {
-	return filepath.Join(systemRoot, "backend", "contracts", "plugin-manifest.schema.json")
+	return filepath.Join(systemRoot, "server", "contracts", "plugin-manifest.schema.json")
 }
 
 // LoadSchemaVersion reads manifestSchemaVersion from a plugin manifest schema

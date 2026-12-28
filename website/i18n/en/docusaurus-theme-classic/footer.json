@@ -41,19 +41,19 @@
   },
   "link.item.label.后端开发规范": {
     "message": "Backend Conventions",
-    "description": "The label of footer link with label=后端开发规范 linking to /backend/conventions"
+    "description": "The label of footer link with label=后端开发规范 linking to /server/conventions"
   },
   "link.item.label.手写 CRUD 实战": {
     "message": "Handwritten CRUD Tutorial",
-    "description": "The label of footer link with label=手写 CRUD 实战 linking to /backend/crud-tutorial"
+    "description": "The label of footer link with label=手写 CRUD 实战 linking to /server/crud-tutorial"
   },
   "link.item.label.前端工程概览": {
     "message": "Frontend Overview",
-    "description": "The label of footer link with label=前端工程概览 linking to /frontend/overview"
+    "description": "The label of footer link with label=前端工程概览 linking to /admin/overview"
   },
   "link.item.label.路由与菜单驱动": {
     "message": "Routing & Menu-Driven Views",
-    "description": "The label of footer link with label=路由与菜单驱动 linking to /frontend/routing-menu"
+    "description": "The label of footer link with label=路由与菜单驱动 linking to /admin/routing-menu"
   },
   "link.item.label.插件体系总览": {
     "message": "Plugin System Overview",

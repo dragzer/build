@@ -593,9 +593,9 @@
     "message": "Business Plugin APIs",
     "description": "Document navigation label 业务插件接口"
   },
-  "Docker Compose 一键部署": {
-    "message": "One-Click Docker Compose Deployment",
-    "description": "Document navigation label Docker Compose 一键部署"
+  "Docker Compose 部署": {
+    "message": "Docker Compose Deployment",
+    "description": "Document navigation label Docker Compose 部署"
   },
   "本地源码开发部署": {
     "message": "Local Source Development",

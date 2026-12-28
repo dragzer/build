@@ -37,9 +37,9 @@ log "assembling deploy bundle"
 cp -r "$BUILD_DIR/deploy/." "$OUT_DIR/bundle/deploy/"
 cp -r "$BUILD_DIR/targets/." "$OUT_DIR/bundle/targets/"
 rm -rf "$OUT_DIR/bundle/deploy/.env.prod" 2>/dev/null || true
-if [ -n "$WORKSPACE_DIR" ] && [ -d "$WORKSPACE_DIR/backend/migrations" ]; then
-  mkdir -p "$OUT_DIR/bundle/backend/migrations"
-  cp "$WORKSPACE_DIR/backend/migrations/"*.sql "$OUT_DIR/bundle/backend/migrations/"
+if [ -n "$WORKSPACE_DIR" ] && [ -d "$WORKSPACE_DIR/server/migrations" ]; then
+  mkdir -p "$OUT_DIR/bundle/server/migrations"
+  cp "$WORKSPACE_DIR/server/migrations/"*.sql "$OUT_DIR/bundle/server/migrations/"
 fi
 mkdir -p "$OUT_DIR/bundle/bin"
 cp "$OUT_DIR/bin/dzb-linux-amd64" "$OUT_DIR/bundle/bin/dzb"

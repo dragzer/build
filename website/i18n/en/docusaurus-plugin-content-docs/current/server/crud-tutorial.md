@@ -16,7 +16,7 @@ The standard security form of the dragz tenant table includes:
 - `ENABLE` + `FORCE ROW LEVEL SECURITY` and `app_rls_bypass()` strategies;
 - `app_fill_tenant_id()` trigger (the current session `app.tenant_id` is populated by default, if even the session tenant is empty, an error will be reported and the guess will be rejected).
 
-Create a new migration file in `backend/migrations/` that conforms to the rules of `NNN_snake_name.sql` (for example, `002_demo_tag.sql`, `scripts/check-migrations.sh` requires a three-digit prefix to be globally unique):
+Create a new migration file in `server/migrations/` that conforms to the rules of `NNN_snake_name.sql` (for example, `002_demo_tag.sql`, `scripts/check-migrations.sh` requires a three-digit prefix to be globally unique):
 
 ```sql
 CREATE TABLE IF NOT EXISTS demo_tag (
@@ -66,7 +66,7 @@ The migration is performed as `MigrateDataSource` (`dragz_migrate` role). After 
 ## 3. Write the data access layer (`internal/store/demo_tag.go`)
 
 Two ways to choose from:
-1. **sqlc (mainstream)**: Write SQL with `-- name: ... :one/:many/:exec` annotations in `backend/queries/demo_tag.sql`, run `sqlc generate` to generate `internal/store/sqlc` code, and call it through `sqlcstore.New(DBTX(ctx, r.db))` in the Repository. See [Data access layer and sqlc](/backend/store-sqlc) for details.
+1. **sqlc (mainstream)**: Write SQL with `-- name: ... :one/:many/:exec` annotations in `server/queries/demo_tag.sql`, run `sqlc generate` to generate `internal/store/sqlc` code, and call it through `sqlcstore.New(DBTX(ctx, r.db))` in the Repository. See [Data access layer and sqlc](/server/store-sqlc) for details.
 2. **Native `database/sql`** (method used by `gen-module`): Use `DBTX(ctx, r.db)` to get the executor.
 
 The following uses method 2 to display the complete Repository:
@@ -209,9 +209,9 @@ import (
 
 	"github.com/zeromicro/go-zero/rest/pathvar"
 
-	"dragz-admin/backend/internal/app"
-	"dragz-admin/backend/internal/plugin"
-	"dragz-admin/backend/internal/store"
+	"dragz-admin/server/internal/app"
+	"dragz-admin/server/internal/plugin"
+	"dragz-admin/server/internal/store"
 )
 
 // demoTagAuditModule It needs to exist in sys_audit_catalog to avoid kernel startup audit contract check failure.
@@ -280,8 +280,8 @@ Then run the test to update or check `internal/kernel/testdata/routes.golden` (w
 
 ## 6. Front-end page and API access
 
-1. Write the request function in `frontend/admin/src/api/` (refer to the `GET/POST/PUT/DELETE` and `/enabled` specifications for `api/system.ts`, see [Front-end request layer](/frontend/request-auth)).
-2. Write page components in `frontend/admin/src/pages/system/demo-tag/index.tsx`, export the page components and register them in `src/router/page-map.tsx`:
+1. Write the request function in `admin/src/api/` (refer to the `GET/POST/PUT/DELETE` and `/enabled` specifications for `api/system.ts`, see [Front-end request layer](/admin/request-auth)).
+2. Write page components in `admin/src/pages/system/demo-tag/index.tsx`, export the page components and register them in `src/router/page-map.tsx`:
    ```tsx
    '/system/demo-tag/index': named(() => import('@/pages/system/demo-tag/index'), 'DemoTagPage'),
    ```
@@ -297,4 +297,4 @@ Then run the test to update or check `internal/kernel/testdata/routes.golden` (w
 | Start reporting `has no owning menu` | The button cannot deduce the existing parent menu code | Explicitly set the existing `MenuCode` and ensure that the menu SQL has built the row |
 | The list always returns an empty array, no error is reported | The query is not run in the `Tenant` transaction, and 0 rows are matched under RLS; or the explicit SQL is hard-coded tenant error | Confirm that the route is not `Public: true` (the public route does not use Tenant transactions!) and execute it with `DBTX(ctx, r.db)` |
 | Insert quote `null value in column "tenant_id"` | There is no `app_fill_tenant_id()` trigger and `tenant_id` is not transmitted, or the bypass transaction does not set `app.tenant_id` | Build triggers and RLS according to Section 1; bypass background tasks need to explicitly include `tenant_id` |
-| CI reports `openapi.json` inconsistent | OpenAPI was not regenerated after changing the route | `cd backend && go run ./cmd/gen-api` |
+| CI reports `openapi.json` inconsistent | OpenAPI was not regenerated after changing the route | `cd server && go run ./cmd/gen-api` |

@@ -25,21 +25,7 @@
    bash scripts/check-imports.sh
    bash scripts/check-migrations.sh
    bash scripts/check_fail_i18n.sh
-   go build ./... && go vet ./... && go test -race ./...
-   ```
-
-4. **Frontend**: `cd staging/frontend/admin && pnpm install --frozen-lockfile`,
-   then `pnpm run typecheck`, tests and `pnpm build`.
-
-5. **OpenAPI**: `dzb gen-openapi -workspace /tmp/staging -edition <name> -golden-dir golden/openapi`.
-   Never compare the assembled tree against `system/api/openapi/openapi.json`.
-
-6. **Binaries / images**: `targets/backend/admin-api/build.sh` and
-   `targets/backend/jobs-runner/build.sh` build from the same staging tree;
-   `targets/admin-web/build.sh` builds the SPA and stages
-   `.build-assets/admin-web/nginx.admin.prod.conf`; then
-   `docker build -f targets/<target>/Dockerfile "$WORKSPACE_DIR"`.
-
+   go build ./... && go vet ./... && go test -race ./...   ```4. **Frontend**: `cd staging/admin && pnpm install --frozen-lockfile`,   then `pnpm run typecheck`, tests and `pnpm build`.5. **OpenAPI**: `dzb gen-openapi -workspace /tmp/staging -edition <name> -golden-dir golden/openapi`.   Never compare the assembled tree against `system/api/openapi/openapi.json`.6. **Binaries / images**: `targets/server/admin-api/build.sh` and   `targets/server/jobs-runner/build.sh` build from the same staging tree;   `targets/admin-web/build.sh` builds the SPA and stages   `.build-assets/admin-web/nginx.admin.prod.conf`; then   `docker build -f targets/<target>/Dockerfile "$WORKSPACE_DIR"`.
 ## Dependencies
 
 `dzb lock` is the only command that writes `release.lock.json`: it

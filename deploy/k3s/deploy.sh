@@ -59,8 +59,8 @@ log "Preparing /opt/dragz on $SERVER"
 ssh "${OPTS[@]}" "$REMOTE" "sudo mkdir -p /opt/dragz && sudo chown -R $SSH_USER:$SSH_USER /opt/dragz"
 log "Uploading deploy files"
 scp "${OPTS[@]}" -r "$DEPLOY_DIR" "$REMOTE:/opt/dragz/"
-ssh "${OPTS[@]}" "$REMOTE" "mkdir -p /opt/dragz/backend/migrations"
-scp "${OPTS[@]}" "$BACKEND_DIR"/migrations/*.sql "$REMOTE:/opt/dragz/backend/migrations/"
+ssh "${OPTS[@]}" "$REMOTE" "mkdir -p /opt/dragz/server/migrations"
+scp "${OPTS[@]}" "$SERVER_DIR"/migrations/*.sql "$REMOTE:/opt/dragz/server/migrations/"
 
 if [ "$SKIP_BOOTSTRAP" = "0" ]; then
   log "Bootstrapping server (docker/k3s/cert-manager)"

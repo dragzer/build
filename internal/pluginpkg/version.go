@@ -5,13 +5,13 @@
 //
 // It intentionally imports no host module: the build repository is an
 // independent Go module and talks to a system checkout only through files
-// (backend/contracts/*.json, backend/plugins/all/all.go, page-map.tsx, ...).
+// (server/contracts/*.json, server/plugins/all/all.go, page-map.tsx, ...).
 package pluginpkg
 
 // EngineVersion is the contract version this CLI was built against. It is a
 // fallback for standalone commands (for example new-plugin, which scaffolds a
 // manifest without a system checkout); validation against an existing host
-// always reads <system>/backend/contracts/engine.json instead.
+// always reads <system>/server/contracts/engine.json instead.
 const EngineVersion = "1.0.0"
 
 // DefaultEngineRange is written into new manifests when the author does not
@@ -26,15 +26,15 @@ const ManifestSchemaVersion = 1
 // assembly. The list is enforced by validate and check-imports.sh; the
 // authoritative value is read from the target system's engine.json.
 var AllowedImportPrefixes = []string{
-	"dragz-admin/backend/internal/plugin",
-	"dragz-admin/backend/internal/app",
-	"dragz-admin/backend/internal/jobs",
-	"dragz-admin/backend/internal/store",
-	"dragz-admin/backend/internal/pluginstate",
-	"dragz-admin/backend/internal/auditlog",
-	"dragz-admin/backend/internal/pkg/ctxkey",
-	"dragz-admin/backend/internal/pkg/errors",
-	"dragz-admin/backend/migrations",
-	"dragz-admin/backend/platform/eventbus",
-	"dragz-admin/backend/platform/httpx",
+	"dragz-admin/server/internal/plugin",
+	"dragz-admin/server/internal/app",
+	"dragz-admin/server/internal/jobs",
+	"dragz-admin/server/internal/store",
+	"dragz-admin/server/internal/pluginstate",
+	"dragz-admin/server/internal/auditlog",
+	"dragz-admin/server/internal/pkg/ctxkey",
+	"dragz-admin/server/internal/pkg/errors",
+	"dragz-admin/server/migrations",
+	"dragz-admin/server/platform/eventbus",
+	"dragz-admin/server/platform/httpx",
 }

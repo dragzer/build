@@ -49,7 +49,7 @@
 
 `Integration` 在每次 push/PR/dispatch 上运行：
 
-- 各发行版的后端/前端测试、OpenAPI 金样检查、真实 PostgreSQL RLS 脚本（`backend/scripts/verify-rls.sh`）、镜像构建与 compose 冒烟（`/api/ready`）；
+- 各发行版的后端/前端测试、OpenAPI 金样检查、真实 PostgreSQL RLS 脚本（`server/scripts/verify-rls.sh`）、镜像构建与 compose 冒烟（`/api/ready`）；
 - `Lifecycle`：在同一个数据库卷上执行 `full -> core -> full`，验证 `core` 中隐藏插件菜单/路由/插件残留、授权与菜单、任务行及插件表数据得以保留，且 member 插件的租户表对 `dragz_app` 强制 FORCE RLS；
 - `Upgrade`：启动上一版本的完整栈，启用插件并写入种子数据，然后针对同一数据库替换为新版完整发行版二进制。
 

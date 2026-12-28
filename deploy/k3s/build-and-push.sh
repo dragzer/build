@@ -41,8 +41,8 @@ build_web
 
 log "Building images (tag $TAG)"
 docker build -f "$BUILD_DIR/targets/admin-web/Dockerfile" -t "$REGISTRY_SERVER/dragz/admin-web:$TAG" "$WORKSPACE_DIR"
-docker build -f "$BUILD_DIR/targets/backend/admin-api/Dockerfile" -t "$REGISTRY_SERVER/dragz/admin-api:$TAG" "$WORKSPACE_DIR"
-docker build -f "$BUILD_DIR/targets/backend/jobs-runner/Dockerfile" -t "$REGISTRY_SERVER/dragz/jobs-runner:$TAG" "$WORKSPACE_DIR"
+docker build -f "$BUILD_DIR/targets/server/admin-api/Dockerfile" -t "$REGISTRY_SERVER/dragz/admin-api:$TAG" "$WORKSPACE_DIR"
+docker build -f "$BUILD_DIR/targets/server/jobs-runner/Dockerfile" -t "$REGISTRY_SERVER/dragz/jobs-runner:$TAG" "$WORKSPACE_DIR"
 
 log "Pushing images"
 docker push "$REGISTRY_SERVER/dragz/admin-web:$TAG"

@@ -18,8 +18,8 @@ Redis, plus core migration ledger check for jobs-runner); liveness stays on
 k3s: `deploy/k3s/` contains manifests, config and `build-and-push.sh` /
 `deploy.sh` / `deploy-app.sh`. `build-and-push.sh` builds and pushes
 `targets/...` images from `WORKSPACE_DIR`; `deploy.sh` uploads `deploy/` and
-`backend/migrations/*.sql` to `/opt/dragz` and runs `deploy-app.sh` on the
+`server/migrations/*.sql` to `/opt/dragz` and runs `deploy-app.sh` on the
 server. `deploy/db/postgres-init.sql` creates the three RLS roles and grants.
 
 The deploy bundle (`bundle/pack.sh`) contains `deploy/`, `targets/`,
-`backend/migrations/` and the `dzb` binary — no secrets.
+`server/migrations/` and the `dzb` binary — no secrets.

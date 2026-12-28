@@ -1,5 +1,6 @@
 import {useEffect, useMemo, useState} from 'react';
 import useBaseUrl from '@docusaurus/useBaseUrl';
+import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import styles from './ApiReference.module.css';
 
 type Operation = {
@@ -56,6 +57,8 @@ function collectEntries(spec: Spec | null): Entry[] {
 }
 
 export default function ApiReference() {
+  const {i18n} = useDocusaurusContext();
+  const isZh = i18n.currentLocale !== 'en';
   const [edition, setEdition] = useState<Edition>('full');
   const [spec, setSpec] = useState<Spec | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -125,7 +128,7 @@ export default function ApiReference() {
   return (
     <div className={styles.reference}>
       <div className={styles.toolbar}>
-        <div className={styles.editions} role="tablist" aria-label="Edition">
+        <div className={styles.editions} role="tablist" aria-label={isZh ? '发行版' : 'Edition'}>
           {EDITIONS.map((item) => (
             <button
               key={item.id}
@@ -159,7 +162,7 @@ export default function ApiReference() {
           ? '正在加载 OpenAPI 规范…'
           : error
             ? `加载失败：${error}`
-            : `${spec?.info?.title ?? 'dragz admin api'} · ${edition} edition · ${entries.length} 个操作${query ? ` · 匹配 ${filtered.length} 个` : ''}`}
+            : `${spec?.info?.title ?? 'dragz admin api'} · ${isZh ? `${edition} 发行版` : `${edition} edition`} · ${entries.length} 个操作${query ? ` · 匹配 ${filtered.length} 个` : ''}`}
       </p>
 
       {error && (

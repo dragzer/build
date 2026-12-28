@@ -84,7 +84,7 @@ writeFileSync(resolve(root, 'overview-arch.svg'), svg(1100, 640, [
   arrow(775, 126, 690, 395, '', { dashed: true, labelPos: 0.25 }),
   arrow(820, 126, 940, 395, '', { dashed: true, labelPos: 0.25 }),
 
-  groupLabel(40, 552, '内置编译期插件（backend/plugins/all/all.go）'),
+  groupLabel(40, 552, '内置编译期插件（server/plugins/all/all.go）'),
   box(40, 565, 300, 56, 'system 系统核心（Builtin）', [], { fill: '#eff6ff', stroke: '#bfdbfe', color: '#1d4ed8' }),
   box(400, 565, 300, 56, 'notice 通知公告（可停用/卸载）', [], { fill: '#ecfdf5', stroke: '#6ee7b7', color: '#047857' }),
   box(760, 565, 300, 56, 'member 会员中心（NoUninstall）', [], { fill: '#f5f3ff', stroke: '#c4b5fd', color: '#6d28d9' }),

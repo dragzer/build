@@ -40,7 +40,7 @@ services:
   admin-api:
     build:
       context: ${WORKSPACE_DIR:?set WORKSPACE_DIR to the assembled staging root}
-      dockerfile: ${BUILD_DIR:?set BUILD_DIR to the dzb checkout}/targets/backend/admin-api/Dockerfile
+      dockerfile: ${BUILD_DIR:?set BUILD_DIR to the dzb checkout}/targets/server/admin-api/Dockerfile
     depends_on:
       postgres:
         condition: service_healthy
@@ -59,7 +59,7 @@ services:
   jobs-runner:
     build:
       context: ${WORKSPACE_DIR:?set WORKSPACE_DIR to the assembled staging root}
-      dockerfile: ${BUILD_DIR:?set BUILD_DIR to the dzb checkout}/targets/backend/jobs-runner/Dockerfile
+      dockerfile: ${BUILD_DIR:?set BUILD_DIR to the dzb checkout}/targets/server/jobs-runner/Dockerfile
     depends_on:
       postgres:
         condition: service_healthy

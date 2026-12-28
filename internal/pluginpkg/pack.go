@@ -16,7 +16,7 @@ type HostPaths struct {
 }
 
 // ResolveHostPaths finds the backend root (directory that contains
-// plugins/all/all.go) and the repository root (parent of backend/).
+// plugins/all/all.go) and the repository root (parent of server/).
 func ResolveHostPaths(start string) (HostPaths, error) {
 	if start == "" {
 		wd, err := os.Getwd()
@@ -30,7 +30,7 @@ func ResolveHostPaths(start string) (HostPaths, error) {
 		if _, err := os.Stat(filepath.Join(dir, "plugins", "all", "all.go")); err == nil {
 			return HostPaths{BackendRoot: dir, RepoRoot: filepath.Dir(dir)}, nil
 		}
-		candidate := filepath.Join(dir, "backend")
+		candidate := filepath.Join(dir, "server")
 		if _, err := os.Stat(filepath.Join(candidate, "plugins", "all", "all.go")); err == nil {
 			return HostPaths{BackendRoot: candidate, RepoRoot: dir}, nil
 		}
@@ -59,7 +59,7 @@ type PackOptions struct {
 // Pack builds a delivery zip (or repository directory). In the primary mode
 // (PluginDir) it packages an independent plugin repository; in the legacy
 // host mode (Host + PluginID) it extracts a plugin already assembled into the
-// host tree (backend/plugins/<id> + admin pages/locales).
+// host tree (server/plugins/<id> + admin pages/locales).
 func Pack(opts PackOptions) (string, error) {
 	id := strings.TrimSpace(opts.PluginID)
 	if strings.TrimSpace(opts.PluginDir) != "" {
@@ -102,14 +102,14 @@ func Pack(opts PackOptions) (string, error) {
 	if err := WriteManifest(filepath.Join(pkgRoot, ManifestFileName), manifest); err != nil {
 		return "", err
 	}
-	if err := copyDir(pluginDir, filepath.Join(pkgRoot, BackendDirName)); err != nil {
+	if err := copyDir(pluginDir, filepath.Join(pkgRoot, ServerDirName)); err != nil {
 		return "", fmt.Errorf("pack backend: %w", err)
 	}
 	// Prefer a clean manifest at package root; drop a nested copy if present.
-	_ = os.Remove(filepath.Join(pkgRoot, BackendDirName, ManifestFileName))
+	_ = os.Remove(filepath.Join(pkgRoot, ServerDirName, ManifestFileName))
 
-	pagesRoot := filepath.Join(opts.Host.RepoRoot, "frontend", "admin", "src", "pages")
-	pkgPagesRoot := filepath.Join(pkgRoot, FrontendPagesDir)
+	pagesRoot := filepath.Join(opts.Host.RepoRoot, "admin", "src", "pages")
+	pkgPagesRoot := filepath.Join(pkgRoot, AdminPagesDir)
 	for _, component := range manifest.AdminComponents() {
 		pageRel, err := componentToPageDir(component)
 		if err != nil {
@@ -143,22 +143,22 @@ func Pack(opts PackOptions) (string, error) {
 		pageDirs = append(pageDirs, filepath.ToSlash(pageRel))
 	}
 	pageMapEntries, err := scanPageMapEntries(
-		filepath.Join(opts.Host.RepoRoot, "frontend", "admin", "src", "router", "page-map.tsx"),
+		filepath.Join(opts.Host.RepoRoot, "admin", "src", "router", "page-map.tsx"),
 		pageDirs,
 	)
 	if err != nil {
 		return "", fmt.Errorf("pack page-map entries: %w", err)
 	}
-	if err := writePageMapFile(filepath.Join(pkgRoot, FrontendPageMapFile), pageMapEntries); err != nil {
+	if err := writePageMapFile(filepath.Join(pkgRoot, AdminPageMapFile), pageMapEntries); err != nil {
 		return "", fmt.Errorf("pack page-map entries: %w", err)
 	}
 
-	localeDir := filepath.Join(pkgRoot, FrontendLocalesDir)
+	localeDir := filepath.Join(pkgRoot, AdminLocalesDir)
 	if err := os.MkdirAll(localeDir, 0o755); err != nil {
 		return "", err
 	}
 	for _, loc := range []string{"en.json", "zh.json"} {
-		hostLoc := filepath.Join(opts.Host.RepoRoot, "frontend", "admin", "src", "locales", loc)
+		hostLoc := filepath.Join(opts.Host.RepoRoot, "admin", "src", "locales", loc)
 		fragment, err := extractPageLocale(hostLoc, id)
 		if err != nil {
 			return "", err
@@ -195,8 +195,8 @@ func packFromPluginDir(opts PackOptions, id string) (string, error) {
 	if err := validatePackageTree(srcDir); err != nil {
 		return "", fmt.Errorf("pack: %w", err)
 	}
-	if _, err := os.Stat(filepath.Join(srcDir, BackendDirName)); err != nil {
-		return "", fmt.Errorf("pack: plugin dir missing %s/: %w", BackendDirName, err)
+	if _, err := os.Stat(filepath.Join(srcDir, ServerDirName)); err != nil {
+		return "", fmt.Errorf("pack: plugin dir missing %s/: %w", ServerDirName, err)
 	}
 
 	staging, err := os.MkdirTemp("", "dragz-plugin-pack-*")
@@ -212,18 +212,18 @@ func packFromPluginDir(opts PackOptions, id string) (string, error) {
 	if err := WriteManifest(filepath.Join(pkgRoot, ManifestFileName), manifest); err != nil {
 		return "", err
 	}
-	if err := copyDirWithOptions(filepath.Join(srcDir, BackendDirName), filepath.Join(pkgRoot, BackendDirName), false); err != nil {
+	if err := copyDirWithOptions(filepath.Join(srcDir, ServerDirName), filepath.Join(pkgRoot, ServerDirName), false); err != nil {
 		return "", fmt.Errorf("pack backend: %w", err)
 	}
-	_ = os.Remove(filepath.Join(pkgRoot, BackendDirName, ManifestFileName))
+	_ = os.Remove(filepath.Join(pkgRoot, ServerDirName, ManifestFileName))
 	// Copy the frontend tree verbatim (preserving the legacy or namespaced
 	// layout the plugin uses), then ensure a page-map.json exists.
-	if info, err := os.Stat(filepath.Join(srcDir, FrontendDirName)); err == nil && info.IsDir() {
-		if err := copyDirWithOptions(filepath.Join(srcDir, FrontendDirName), filepath.Join(pkgRoot, FrontendDirName), false); err != nil {
+	if info, err := os.Stat(filepath.Join(srcDir, AdminDirName)); err == nil && info.IsDir() {
+		if err := copyDirWithOptions(filepath.Join(srcDir, AdminDirName), filepath.Join(pkgRoot, AdminDirName), false); err != nil {
 			return "", fmt.Errorf("pack frontend: %w", err)
 		}
 	}
-	layout := ResolveAdminFrontendLayout(pkgRoot)
+	layout := ResolveAdminLayout(pkgRoot)
 	if _, err := os.Stat(layout.PageMapFile); os.IsNotExist(err) {
 		entries := make([]PageMapEntry, 0, len(manifest.AdminComponents()))
 		exportName := exportNameFromID(manifest.ID)

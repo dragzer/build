@@ -9,7 +9,7 @@ import (
 )
 
 // NewPluginOptions controls NewPlugin. The primary mode writes an independent
-// plugin repository layout into Dir (manifest.json, backend/, frontend/).
+// plugin repository layout into Dir (manifest.json, server/, admin/).
 // InHost reproduces the legacy development scaffold inside a system checkout.
 type NewPluginOptions struct {
 	ID            string
@@ -72,7 +72,7 @@ func NewPlugin(opts NewPluginOptions) (string, error) {
 		return "", err
 	}
 
-	backendDir := filepath.Join(abs, BackendDirName)
+	backendDir := filepath.Join(abs, ServerDirName)
 	if err := os.MkdirAll(backendDir, 0o755); err != nil {
 		return "", err
 	}
@@ -91,7 +91,7 @@ func NewPlugin(opts NewPluginOptions) (string, error) {
 	}
 
 	if opts.WithFrontend {
-		pageDir := filepath.Join(abs, "frontend", "pages", id)
+		pageDir := filepath.Join(abs, "admin", "pages", id)
 		if err := os.MkdirAll(pageDir, 0o755); err != nil {
 			return "", err
 		}
@@ -112,7 +112,7 @@ export function %s() {
 		if err := os.WriteFile(filepath.Join(pageDir, "index.tsx"), []byte(page), 0o644); err != nil {
 			return "", err
 		}
-		locDir := filepath.Join(abs, "frontend", "locales")
+		locDir := filepath.Join(abs, "admin", "locales")
 		if err := os.MkdirAll(locDir, 0o755); err != nil {
 			return "", err
 		}
@@ -125,7 +125,7 @@ export function %s() {
 			return "", err
 		}
 		entries := []PageMapEntry{{Component: component, Module: id, Export: exportName}}
-		if err := writePageMapFile(filepath.Join(abs, "frontend", "page-map.json"), entries); err != nil {
+		if err := writePageMapFile(filepath.Join(abs, "admin", "page-map.json"), entries); err != nil {
 			return "", err
 		}
 	}
@@ -186,7 +186,7 @@ func newPluginInHost(opts NewPluginOptions, id, name string) (string, error) {
 		return "", err
 	}
 	if opts.WithFrontend {
-		pageDir := filepath.Join(repoRoot, "frontend", "admin", "src", "pages", id)
+		pageDir := filepath.Join(repoRoot, "admin", "src", "pages", id)
 		if err := os.MkdirAll(pageDir, 0o755); err != nil {
 			return "", err
 		}
@@ -208,8 +208,8 @@ export function %s() {
 			return "", err
 		}
 		if err := PatchPageMap(
-			filepath.Join(repoRoot, "frontend", "admin", "src", "router", "page-map.tsx"),
-			filepath.Join(repoRoot, "frontend", "admin", "src", "router", "page-map.test.tsx"),
+			filepath.Join(repoRoot, "admin", "src", "router", "page-map.tsx"),
+			filepath.Join(repoRoot, "admin", "src", "router", "page-map.test.tsx"),
 			component, id, exportName,
 		); err != nil {
 			return "", err
@@ -218,7 +218,7 @@ export function %s() {
 			{"zh.json", name, name + " 插件页面（由 dzb 生成）"},
 			{"en.json", titleFromID(id), titleFromID(id) + " plugin page (scaffolded by dzb)"},
 		} {
-			locPath := filepath.Join(repoRoot, "frontend", "admin", "src", "locales", loc.file)
+			locPath := filepath.Join(repoRoot, "admin", "src", "locales", loc.file)
 			raw, err := os.ReadFile(locPath)
 			if err != nil {
 				return "", err
@@ -303,15 +303,15 @@ func renderPluginGo(id, name, pageCode, component, table string, withMigration b
 		b.WriteString("\t\"net/http\"\n")
 		b.WriteString("\t\"path\"\n")
 		b.WriteString("\t\"strings\"\n\n")
-		b.WriteString("\t\"dragz-admin/backend/internal/app\"\n")
-		b.WriteString("\t\"dragz-admin/backend/internal/plugin\"\n")
+		b.WriteString("\t\"dragz-admin/server/internal/app\"\n")
+		b.WriteString("\t\"dragz-admin/server/internal/plugin\"\n")
 		b.WriteString(")\n\n")
 		b.WriteString("//go:embed migrations/*.sql\nvar migrationFS embed.FS\n\n")
 	} else {
 		b.WriteString("import (\n")
 		b.WriteString("\t\"net/http\"\n\n")
-		b.WriteString("\t\"dragz-admin/backend/internal/app\"\n")
-		b.WriteString("\t\"dragz-admin/backend/internal/plugin\"\n")
+		b.WriteString("\t\"dragz-admin/server/internal/app\"\n")
+		b.WriteString("\t\"dragz-admin/server/internal/plugin\"\n")
 		b.WriteString(")\n\n")
 	}
 	b.WriteString("// Plugin implements plugin.Plugin")

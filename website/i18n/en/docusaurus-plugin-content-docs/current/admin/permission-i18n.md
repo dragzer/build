@@ -41,7 +41,7 @@ export function hasAccessByCodes(codes: string[]) {
 
 Permissions at the routing level are guaranteed by two things:
 - **Menu Visibility**: The sidebar only renders the tree returned by `/auth/menus`, and the menu server that is not super-managed and has no permissions will not deliver it at all.
-- **Input URL directly**: `CachedViews` is searched through `findMenu(menus, pathname)` on non-fixed routes. If the menu cannot be found, `ForbiddenPage` (403) is rendered; among the four fixed application routes, only `/operations/job-logs` uses `hasAccessByCodes` to check `system:job-log:query` (for details, see [Routing and menu driven](/frontend/routing-menu)).
+- **Input URL directly**: `CachedViews` is searched through `findMenu(menus, pathname)` on non-fixed routes. If the menu cannot be found, `ForbiddenPage` (403) is rendered; among the four fixed application routes, only `/operations/job-logs` uses `hasAccessByCodes` to check `system:job-log:query` (for details, see [Routing and menu driven](/admin/routing-menu)).
 
 ## 2. International architecture (i18next)
 
@@ -102,7 +102,7 @@ Because `useTranslation()` in the component subscribes to the i18n instance, the
 Switching the interface language is not only changing `i18n.changeLanguage(...)`, the complete linkage of the project also includes:
 
 1. Update `locale` of `useLocaleStore` (subsequent request header `Accept-Language` changes accordingly);
-2. Call `dropPendingGetDedupes()` to clear the GET deduplication cache in transit (to prevent getting old language responses, see [request layer](/frontend/request-auth));
+2. Call `dropPendingGetDedupes()` to clear the GET deduplication cache in transit (to prevent getting old language responses, see [request layer](/admin/request-auth));
 3. Trigger `refreshPluginSession()` (that is, the function in `plugins/registry.tsx`, which traverses the currently enabled plugins and calls their respective `onLocaleChange?.()`) to recalculate the multi-language copy cached within the plugin;
 4. Trigger page re-pull menu/dictionary tags or update the title of an open multi-tab page using `menuTitlesByPath`.
 
@@ -115,6 +115,6 @@ The names of menus and buttons in the database (`sys_menu.name`) are Chinese tex
 
 ## 4. `pnpm check:i18n` entry alignment check
 
-Run `cd frontend/admin && pnpm check:i18n` to execute `scripts/check-i18n.mjs`, check whether the key sets of `src/locales/zh.json` and `src/locales/en.json` are consistent (and check the code reference integrity, see this script for specific rules).
+Run `cd admin && pnpm check:i18n` to execute `scripts/check-i18n.mjs`, check whether the key sets of `src/locales/zh.json` and `src/locales/en.json` are consistent (and check the code reference integrity, see this script for specific rules).
 
 **Habits before submitting code**: Whenever you write `t('crm.customer.title')` in a component, immediately add this key to both `zh.json` and `en.json` **same-level paths** on both sides (JSON is nested hierarchically, do not write flat and dotted fake hierarchical keys, otherwise `t` will not find the nested path when parsing it), and then run `pnpm check:i18n` for verification. CI's `Frontend (admin)` job will force this step.

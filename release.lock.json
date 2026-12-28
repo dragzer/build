@@ -28,7 +28,7 @@
     }
   ],
   "deps": {
-    "goModSha256": "c64d23d9f453db43cfcc243678b8ef75f8d022c00eaed26b9691f976a7c1b6fe",
+    "goModSha256": "815f4b1fce9f8a4268d2270224750bb8c0f0d606477b96c85aa4b6ee4f1b9bcc",
     "goSumSha256": "50c4a660749ffbafca1cfdac6a531dac8e2a3d68ce89d5619c6b5cbe2dec00b6",
     "pnpmLockSha256": "60ce1d4f28d4ca5ecd7a8ca4094f4422a025bacb91eb5fcf02a74f612e241615"
   },

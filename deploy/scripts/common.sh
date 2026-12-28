@@ -3,7 +3,7 @@
 #
 # Paths are resolved from explicit parameters, never from the caller's cwd:
 #   BUILD_DIR     this repository root (Dockerfiles, compose/k3s manifests)
-#   WORKSPACE_DIR assembled staging root (backend/, frontend/, deploy/db/)
+#   WORKSPACE_DIR assembled staging root (server/, admin/, deploy/db/)
 # On Windows, run these scripts inside WSL2.
 
 set -Eeuo pipefail
@@ -17,11 +17,11 @@ ROOT_DIR="${DRAGZ_BUNDLE_DIR:-$BUILD_DIR}"
 WORKSPACE_DIR="${WORKSPACE_DIR:-}"
 if [ -n "$WORKSPACE_DIR" ]; then
   WORKSPACE_DIR="$(cd "$WORKSPACE_DIR" && pwd)"
-  BACKEND_DIR="$WORKSPACE_DIR/backend"
-  WEB_DIR="$WORKSPACE_DIR/frontend/admin"
+  SERVER_DIR="$WORKSPACE_DIR/server"
+  WEB_DIR="$WORKSPACE_DIR/admin"
 else
-  BACKEND_DIR="$WORKSPACE_DIR/backend"
-  WEB_DIR="$WORKSPACE_DIR/frontend/admin"
+  SERVER_DIR="$WORKSPACE_DIR/server"
+  WEB_DIR="$WORKSPACE_DIR/admin"
 fi
 export BUILD_DIR WORKSPACE_DIR
 
@@ -49,7 +49,7 @@ note() { printf '%s     %s%s\n' "$C_DIM" "$*" "$C_RST"; }
 
 require_workspace() {
   [ -n "$WORKSPACE_DIR" ] || die "WORKSPACE_DIR is required (path to the assembled staging root)"
-  [ -f "$WORKSPACE_DIR/backend/go.mod" ] || die "WORKSPACE_DIR=$WORKSPACE_DIR does not look like a staging root (missing backend/go.mod)"
+  [ -f "$WORKSPACE_DIR/server/go.mod" ] || die "WORKSPACE_DIR=$WORKSPACE_DIR does not look like a staging root (missing server/go.mod)"
 }
 
 COMPOSE_BIN=(docker compose)

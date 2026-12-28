@@ -142,18 +142,7 @@ func TestAssembleFromRepo(t *testing.T) {
   "version": "0.1.0",
   "dependsOn": ["system"],
   "engineRange": ">=1.0.0 <2.0.0",
-  "components": ["/demo/index"]
-}
-`,
-		"backend/plugin.go":             "package demo\n",
-		"backend/plugin_test.go":        "package demo\n", // must not be copied
-		"frontend/pages/demo/index.tsx": "export function DemoPage() { return null }\n",
-		"frontend/locales/en.json":      `{"pages":{"demo":{"title":"Demo"}}}` + "\n",
-		"frontend/locales/zh.json":      `{"pages":{"demo":{"title":"演示"}}}` + "\n",
-	})
-	var gotPath string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotPath = r.URL.Path
+  "components": ["/demo/index"]}`,		"server/plugin.go":             "package demo\n",		"server/plugin_test.go":        "package demo\n", // must not be copied		"admin/pages/demo/index.tsx": "export function DemoPage() { return null }\n",		"admin/locales/en.json":      `{"pages":{"demo":{"title":"Demo"}}}` + "\n",		"admin/locales/zh.json":      `{"pages":{"demo":{"title":"演示"}}}` + "\n",	})	var gotPath string	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {		gotPath = r.URL.Path
 		_, _ = w.Write(zipBody)
 	}))
 	defer srv.Close()
@@ -179,21 +168,7 @@ func TestAssembleFromRepo(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(host.Host.BackendRoot, "plugins", "demo", "plugin.go")); err != nil {
 		t.Fatalf("plugin.go: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(host.Host.BackendRoot, "plugins", "demo", "plugin_test.go")); !os.IsNotExist(err) {
-		t.Fatalf("plugin_test.go should be skipped, stat err = %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(host.Host.RepoRoot, "frontend", "admin", "src", "pages", "demo", "index.tsx")); err != nil {
-		t.Fatalf("page: %v", err)
-	}
-	allGo, _ := os.ReadFile(filepath.Join(host.Host.BackendRoot, "plugins", "all", "all.go"))
-	if !strings.Contains(string(allGo), "demo.Plugin{}") {
-		t.Fatalf("all.go not patched: %s", allGo)
-	}
-	pm, _ := os.ReadFile(filepath.Join(host.Host.RepoRoot, "frontend", "admin", "src", "router", "page-map.tsx"))
-	if !strings.Contains(string(pm), "'/demo/index'") {
-		t.Fatalf("page-map not patched: %s", pm)
-	}
-}
+	if _, err := os.Stat(filepath.Join(host.Host.BackendRoot, "plugins", "demo", "plugin_test.go")); !os.IsNotExist(err) {		t.Fatalf("plugin_test.go should be skipped, stat err = %v", err)	}	if _, err := os.Stat(filepath.Join(host.Host.RepoRoot, "admin", "src", "pages", "demo", "index.tsx")); err != nil {		t.Fatalf("page: %v", err)	}	allGo, _ := os.ReadFile(filepath.Join(host.Host.BackendRoot, "plugins", "all", "all.go"))	if !strings.Contains(string(allGo), "demo.Plugin{}") {		t.Fatalf("all.go not patched: %s", allGo)	}	pm, _ := os.ReadFile(filepath.Join(host.Host.RepoRoot, "admin", "src", "router", "page-map.tsx"))	if !strings.Contains(string(pm), "'/demo/index'") {		t.Fatalf("page-map not patched: %s", pm)	}}
 
 func TestAssembleFromRepoSubdir(t *testing.T) {
 	zipBody := buildRepoZip(t, "dragz-plugins-main", map[string]string{
@@ -203,15 +178,7 @@ func TestAssembleFromRepoSubdir(t *testing.T) {
   "name": "Demo",
   "version": "0.1.0",
   "engineRange": ">=1.0.0 <2.0.0",
-  "components": ["/demo/index"]
-}
-`,
-		"plugins/demo/backend/plugin.go":             "package demo\n",
-		"plugins/demo/frontend/pages/demo/index.tsx": "export function DemoPage() { return null }\n",
-	})
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write(zipBody)
-	}))
+  "components": ["/demo/index"]}`,		"plugins/demo/server/plugin.go":             "package demo\n",		"plugins/demo/admin/pages/demo/index.tsx": "export function DemoPage() { return null }\n",	})	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {		_, _ = w.Write(zipBody)	}))
 	defer srv.Close()
 	oldWeb, oldAPI := githubWebBase, githubAPIBase
 	githubWebBase, githubAPIBase = srv.URL, srv.URL
@@ -268,20 +235,7 @@ func TestPackRepoLayoutRoundTrip(t *testing.T) {
 	if out != dir {
 		t.Fatalf("output dir = %q, want %q", out, dir)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "manifest.json")); err != nil {
-		t.Fatalf("manifest at repo root: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "backend", "plugin.go")); err != nil {
-		t.Fatalf("backend dir: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "frontend", "pages", "demo", "index.tsx")); err != nil {
-		t.Fatalf("frontend pages: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "frontend", "locales", "en.json")); err != nil {
-		t.Fatalf("locale fragment: %v", err)
-	}
-	// Non-empty output dir is rejected.
-	if _, err := Pack(PackOptions{Host: src.Host, PluginID: "demo", OutputDir: dir}); err == nil {
+	if _, err := os.Stat(filepath.Join(dir, "manifest.json")); err != nil {		t.Fatalf("manifest at repo root: %v", err)	}	if _, err := os.Stat(filepath.Join(dir, "server", "plugin.go")); err != nil {		t.Fatalf("backend dir: %v", err)	}	if _, err := os.Stat(filepath.Join(dir, "admin", "pages", "demo", "index.tsx")); err != nil {		t.Fatalf("frontend pages: %v", err)	}	if _, err := os.Stat(filepath.Join(dir, "admin", "locales", "en.json")); err != nil {		t.Fatalf("locale fragment: %v", err)	}	// Non-empty output dir is rejected.	if _, err := Pack(PackOptions{Host: src.Host, PluginID: "demo", OutputDir: dir}); err == nil {
 		t.Fatal("want error for non-empty output dir")
 	}
 
@@ -334,14 +288,7 @@ type testHost struct {
 }
 
 // newPluginHost builds a host tree containing an assembled "demo" plugin.
-func newPluginHost(t *testing.T) testHost {
-	t.Helper()
-	repo := t.TempDir()
-	backend := filepath.Join(repo, "backend")
-	pluginDir := filepath.Join(backend, "plugins", "demo")
-	mustMkdir(t, pluginDir)
-	mustMkdir(t, filepath.Join(backend, "plugins", "all"))
-	mustMkdir(t, filepath.Join(backend, "plugins", "system"))
+func newPluginHost(t *testing.T) testHost {	t.Helper()	repo := t.TempDir()	backend := filepath.Join(repo, "server")	pluginDir := filepath.Join(backend, "plugins", "demo")	mustMkdir(t, pluginDir)	mustMkdir(t, filepath.Join(backend, "plugins", "all"))	mustMkdir(t, filepath.Join(backend, "plugins", "system"))
 	mustWrite(t, filepath.Join(backend, "plugins", "system", "plugin.go"), "package system\n")
 	mustWrite(t, filepath.Join(backend, "plugins", "all", "all.go"), cleanAllGo)
 	mustWrite(t, filepath.Join(pluginDir, "plugin.go"), "package demo\n")
@@ -351,21 +298,7 @@ func newPluginHost(t *testing.T) testHost {
   "version": "0.1.0",
   "dependsOn": ["system"],
   "engineRange": ">=1.0.0 <2.0.0",
-  "components": ["/demo/index"]
-}
-`)
-	pageDir := filepath.Join(repo, "frontend", "admin", "src", "pages", "demo")
-	mustMkdir(t, pageDir)
-	mustWrite(t, filepath.Join(pageDir, "index.tsx"), "export function DemoPage() { return null }\n")
-	routerDir := filepath.Join(repo, "frontend", "admin", "src", "router")
-	mustMkdir(t, routerDir)
-	mustWrite(t, filepath.Join(routerDir, "page-map.tsx"), "export const pageMap = {\n  '/profile/index': null,\n};\n")
-	mustWrite(t, filepath.Join(routerDir, "page-map.test.tsx"), "const backendComponents=['/system/user/index'];\n")
-	locDir := filepath.Join(repo, "frontend", "admin", "src", "locales")
-	mustMkdir(t, locDir)
-	mustWrite(t, filepath.Join(locDir, "en.json"), `{
-  "pages": {
-    "demo": {
+  "components": ["/demo/index"]}`)	pageDir := filepath.Join(repo, "admin", "src", "pages", "demo")	mustMkdir(t, pageDir)	mustWrite(t, filepath.Join(pageDir, "index.tsx"), "export function DemoPage() { return null }\n")	routerDir := filepath.Join(repo, "admin", "src", "router")	mustMkdir(t, routerDir)	mustWrite(t, filepath.Join(routerDir, "page-map.tsx"), "export const pageMap = {\n  '/profile/index': null,\n};\n")	mustWrite(t, filepath.Join(routerDir, "page-map.test.tsx"), "const backendComponents=['/system/user/index'];\n")	locDir := filepath.Join(repo, "admin", "src", "locales")	mustMkdir(t, locDir)	mustWrite(t, filepath.Join(locDir, "en.json"), `{  "pages": {    "demo": {
       "title": "Demo",
       "intro": "hello"
     }
@@ -385,24 +318,7 @@ func newPluginHost(t *testing.T) testHost {
 }
 
 // newCleanHost builds a host tree with no demo plugin installed.
-func newCleanHost(t *testing.T) testHost {
-	t.Helper()
-	repo := t.TempDir()
-	backend := filepath.Join(repo, "backend")
-	mustMkdir(t, filepath.Join(backend, "plugins", "all"))
-	mustMkdir(t, filepath.Join(backend, "plugins", "system"))
-	mustWrite(t, filepath.Join(backend, "plugins", "system", "plugin.go"), "package system\n")
-	mustWrite(t, filepath.Join(backend, "plugins", "all", "all.go"), cleanAllGo)
-	mustMkdir(t, filepath.Join(repo, "frontend", "admin", "src", "pages"))
-	routerDir := filepath.Join(repo, "frontend", "admin", "src", "router")
-	mustMkdir(t, routerDir)
-	mustWrite(t, filepath.Join(routerDir, "page-map.tsx"), "export const pageMap = {\n  '/profile/index': null,\n};\n")
-	mustWrite(t, filepath.Join(routerDir, "page-map.test.tsx"), "const backendComponents=['/system/user/index'];\n")
-	locDir := filepath.Join(repo, "frontend", "admin", "src", "locales")
-	mustMkdir(t, locDir)
-	mustWrite(t, filepath.Join(locDir, "en.json"), `{
-  "pages": {
-    "legacy": {
+func newCleanHost(t *testing.T) testHost {	t.Helper()	repo := t.TempDir()	backend := filepath.Join(repo, "server")	mustMkdir(t, filepath.Join(backend, "plugins", "all"))	mustMkdir(t, filepath.Join(backend, "plugins", "system"))	mustWrite(t, filepath.Join(backend, "plugins", "system", "plugin.go"), "package system\n")	mustWrite(t, filepath.Join(backend, "plugins", "all", "all.go"), cleanAllGo)	mustMkdir(t, filepath.Join(repo, "admin", "src", "pages"))	routerDir := filepath.Join(repo, "admin", "src", "router")	mustMkdir(t, routerDir)	mustWrite(t, filepath.Join(routerDir, "page-map.tsx"), "export const pageMap = {\n  '/profile/index': null,\n};\n")	mustWrite(t, filepath.Join(routerDir, "page-map.test.tsx"), "const backendComponents=['/system/user/index'];\n")	locDir := filepath.Join(repo, "admin", "src", "locales")	mustMkdir(t, locDir)	mustWrite(t, filepath.Join(locDir, "en.json"), `{  "pages": {    "legacy": {
       "title": "Legacy"
     }
   }
@@ -419,15 +335,7 @@ func newCleanHost(t *testing.T) testHost {
 	return testHost{Host: HostPaths{RepoRoot: repo, BackendRoot: backend}}
 }
 
-const cleanAllGo = `package all
-
-import (
-	"dragz-admin/backend/internal/plugin"
-	"dragz-admin/backend/plugins/system"
-)
-
-func All() []plugin.Plugin {
-	return []plugin.Plugin{
+const cleanAllGo = `package allimport (	"dragz-admin/server/internal/plugin"	"dragz-admin/server/plugins/system")func All() []plugin.Plugin {	return []plugin.Plugin{
 		system.Plugin{},
 		// scaffold:insert
 	}

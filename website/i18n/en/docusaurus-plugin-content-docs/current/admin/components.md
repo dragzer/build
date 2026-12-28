@@ -8,7 +8,7 @@ Source code: `src/components/ResourceCrudPage.tsx`.
 
 ### 1.1 Minimum usable example
 
-Assume that the backend has implemented the standard 5 interfaces of `/api/system/demo-tags` (see [Handwritten CRUD practice](/backend/crud-tutorial)):
+Assume that the backend has implemented the standard 5 interfaces of `/api/system/demo-tags` (see [Handwritten CRUD practice](/server/crud-tutorial)):
 
 ```tsx
 import { ResourceCrudPage } from '@/components/ResourceCrudPage';
@@ -75,7 +75,7 @@ The following table lists the most commonly used off-the-shelf wheels for daily 
 | components | File | Purpose and features |
 | --- | --- | --- |
 | `DataTablePage` | `DataTablePage.tsx` | A lightweight/more customized list page skeleton, exporting `RowAction`, `DataTableSelectOption`, `DataTableQuery` types; built-in search area, reset button (`RotateCcw`), query button, combined with `ListPagePanel` and table column normalization `normalizeListColumns` |
-| `ListPagePanel` / `TablePanel` | `ListPagePanel.tsx` / `TablePanel.tsx` | List page container and panel layout; `ListPagePanel` will render the `listBanners()` top banner extension slot provided by the plugin (see [Plugin front-end extension mechanism](/frontend/plugin-ui)) |
+| `ListPagePanel` / `TablePanel` | `ListPagePanel.tsx` / `TablePanel.tsx` | List page container and panel layout; `ListPagePanel` will render the `listBanners()` top banner extension slot provided by the plugin (see [Plugin front-end extension mechanism](/admin/plugin-ui)) |
 | `FormDrawer` | `FormDrawer.tsx` | Universally add/edit the right drawer container, encapsulating the opening/closing animation, bottom confirm and cancel button, submit loading state and form layout |
 | `RecordDetailDrawer` | `RecordDetailDrawer.tsx` | Read-only details drawer (field description list display), suitable for viewing log details and audit snapshots |
 | `ResizableTable` | `ResizableTable.tsx` | AntD Table packaging component that supports drag-and-drop column width adjustment (including special test cases) |
@@ -103,7 +103,7 @@ When writing a new page, the API layer is placed directly in the corresponding `
 
 1. **Start and stop are separated from ordinary editing**: Do not mix `enabled` with ordinary `PUT /:id` and submit it in full. The project standard is to have an independent `PUT /:id/enabled` (body `{ enabled }`), and the corresponding button permissions are also independent `:status` permission codes. `visible` follows the same principle as `/:id/visible` (`{ visible }`).
 2. **Type Definition**: List row types inherit from or contain `id: number` and `enabled?: boolean` (`ResourceRecord` for `ResourceCrudPage` expects `id` fields by default).
-3. **Use `apiGet` / `apiPost` etc. wrapper**: they will automatically unwrap the envelope and enjoy single-flight deduplication and silent refresh (see [Request layer and session synchronization](/frontend/request-auth)).
+3. **Use `apiGet` / `apiPost` etc. wrapper**: they will automatically unwrap the envelope and enjoy single-flight deduplication and silent refresh (see [Request layer and session synchronization](/admin/request-auth)).
 4. **Cross-page drop-down interface**: If the drop-down option calls other module data, priority is given to using the `/api/system/options/...` series interfaces (their permissions are `AnyOf` multi-code sharing, and ordinary roles can also be accessed). Do not directly hard-tune interfaces that require management permissions for the target page. For example:
    - `/api/system/options/departments`
    - `/api/system/options/positions`

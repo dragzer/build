@@ -1,6 +1,6 @@
 # Front-end engineering overview
 
-The management backend front-end is located at `frontend/admin`, and the package name is `dragz-admin-react`. It is a **React 19 + TypeScript 6 + Ant Design 6 + Vite 8** single-page application (SPA) that emphasizes multi-tenant workspace switching, back-end menu-driven routing, cross-tab session synchronization and plugin shell extensions.
+The management backend front-end is located at `admin`, and the package name is `dragz-admin-react`. It is a **React 19 + TypeScript 6 + Ant Design 6 + Vite 8** single-page application (SPA) that emphasizes multi-tenant workspace switching, back-end menu-driven routing, cross-tab session synchronization and plugin shell extensions.
 
 ## 1. Technology stack and version
 
@@ -22,7 +22,7 @@ The management backend front-end is located at `frontend/admin`, and the package
 ## 2. npm script
 
 ```bash
-cd frontend/admin
+cd admin
 pnpm install
 
 pnpm dev             # Start the Vite development server (default 0.0.0.0:5279)
@@ -91,9 +91,9 @@ Which state is persisted to localStorage and which is only in memory?
 
 ## 7. Secondary development guide index
 
-- routing/menu/`pageMap` Match details: [Routing and menu driven](/frontend/routing-menu)
-- Axios interceptor, silent refresh, cross-tab synchronization and 404 plugin convergence: [Request layer and session synchronization](/frontend/request-auth)
-- Use `ResourceCrudPage` to quickly build a list + drawer form page: [Common Components and CRUD Scaffolding](/frontend/components)
-- Button permissions, multi-language key specifications (`nsSeparator: false` and other pitfalls): [Front-end permissions and internationalization](/frontend/permission-i18n)
-- Disabled interaction conventions and preferences: [Disabled state specifications and preferences](/frontend/disabled-preferences)
-- The plugin injects extensions into the top bar bell, list banner, and session life cycle: [Plugin front-end extension mechanism](/frontend/plugin-ui)
+- routing/menu/`pageMap` Match details: [Routing and menu driven](/admin/routing-menu)
+- Axios interceptor, silent refresh, cross-tab synchronization and 404 plugin convergence: [Request layer and session synchronization](/admin/request-auth)
+- Use `ResourceCrudPage` to quickly build a list + drawer form page: [Common Components and CRUD Scaffolding](/admin/components)
+- Button permissions, multi-language key specifications (`nsSeparator: false` and other pitfalls): [Front-end permissions and internationalization](/admin/permission-i18n)
+- Disabled interaction conventions and preferences: [Disabled state specifications and preferences](/admin/disabled-preferences)
+- The plugin injects extensions into the top bar bell, list banner, and session life cycle: [Plugin front-end extension mechanism](/admin/plugin-ui)

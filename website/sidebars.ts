@@ -73,17 +73,17 @@ const sidebars: SidebarsConfig = {
       ],
     },
   ],
-  backend: [
+  server: [
     {
       type: 'category',
       label: '开发规范与实战',
       collapsible: false,
       items: [
-        doc('backend/conventions', '后端开发规范'),
-        doc('backend/crud-tutorial', '手写 CRUD 实战'),
-        doc('backend/codegen', '代码生成器 gen-module'),
-        doc('backend/store-sqlc', '数据访问层与 sqlc'),
-        doc('backend/error-i18n', '错误码与国际化'),
+        doc('server/conventions', '后端开发规范'),
+        doc('server/crud-tutorial', '手写 CRUD 实战'),
+        doc('server/codegen', '代码生成器 gen-module'),
+        doc('server/store-sqlc', '数据访问层与 sqlc'),
+        doc('server/error-i18n', '错误码与国际化'),
       ],
     },
     {
@@ -91,25 +91,25 @@ const sidebars: SidebarsConfig = {
       label: '运行机制',
       collapsed: false,
       items: [
-        doc('backend/jobs', '定时任务全解'),
-        doc('backend/security', '安全、加密与限流'),
-        doc('backend/quality', '测试与质量门禁'),
+        doc('server/jobs', '定时任务全解'),
+        doc('server/security', '安全、加密与限流'),
+        doc('server/quality', '测试与质量门禁'),
       ],
     },
   ],
-  frontend: [
+  admin: [
     {
       type: 'category',
       label: '前端手册',
       collapsible: false,
       items: [
-        doc('frontend/overview', '前端工程概览'),
-        doc('frontend/routing-menu', '路由与菜单驱动'),
-        doc('frontend/request-auth', '请求层与会话同步'),
-        doc('frontend/components', '通用组件与 CRUD 脚手架'),
-        doc('frontend/permission-i18n', '前端权限与国际化'),
-        doc('frontend/disabled-preferences', '禁用态规范与偏好设置'),
-        doc('frontend/plugin-ui', '插件前端扩展机制'),
+        doc('admin/overview', '前端工程概览'),
+        doc('admin/routing-menu', '路由与菜单驱动'),
+        doc('admin/request-auth', '请求层与会话同步'),
+        doc('admin/components', '通用组件与 CRUD 脚手架'),
+        doc('admin/permission-i18n', '前端权限与国际化'),
+        doc('admin/disabled-preferences', '禁用态规范与偏好设置'),
+        doc('admin/plugin-ui', '插件前端扩展机制'),
       ],
     },
   ],
@@ -163,7 +163,7 @@ const sidebars: SidebarsConfig = {
       label: '部署运维',
       collapsible: false,
       items: [
-        doc('deploy/docker', 'Docker Compose 一键部署'),
+        doc('deploy/docker', 'Docker Compose 部署'),
         doc('deploy/local-dev', '本地源码开发部署'),
         doc('deploy/k3s', 'K3s 生产环境部署'),
         doc('deploy/monitor', '监控告警与上线安全'),

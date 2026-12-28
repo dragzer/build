@@ -1,15 +1,15 @@
 # Code generator gen-module
 
-`cmd/gen-module` (the core logic is in the `backend/codegen` package) is the **multi-tenant CRUD scaffolding generator** that comes with dragz. Its design goal is not to replace programmers in writing all the code, but to correctly generate the most easily missed multi-tenant security forms at once: `tenant_id` columns, `FORCE ROW LEVEL SECURITY`, soft deletion, explicit tenant filtering, audit columns, and permission code button declarations.
+`cmd/gen-module` (the core logic is in the `server/codegen` package) is the **multi-tenant CRUD scaffolding generator** that comes with dragz. Its design goal is not to replace programmers in writing all the code, but to correctly generate the most easily missed multi-tenant security forms at once: `tenant_id` columns, `FORCE ROW LEVEL SECURITY`, soft deletion, explicit tenant filtering, audit columns, and permission code button declarations.
 
 > The original words of the `codegen` package comment: "The reason for making this generator is because the tenant boundary is exactly where handwritten modules are most likely to make mistakes: tables that miss `tenant_id`, queries that do not verify members, and migrations that do not add FORCE RLS."
 
 ## 1. Command line parameters
 
-Entry file: `backend/cmd/gen-module/main.go`
+Entry file: `server/cmd/gen-module/main.go`
 
 ```bash
-cd backend
+cd server
 
 # Preview the files to be generated (without saving to disk)
 go run ./cmd/gen-module -spec article.yaml -dry-run
@@ -96,7 +96,7 @@ No matter how complex the spec is, only **3 files** are generated:
 - Automatically add RLS enablement and enforcement policies (`app_rls_bypass() OR tenant_id = app_current_tenant_id()`).
 
 :::warning The generator is migrated from the "core migration directory"
-`gen-module` writes SQL to `backend/migrations/` (core migration mechanism). If you want to generate code for a **stand-alone plugin**:
+`gen-module` writes SQL to `server/migrations/` (core migration mechanism). If you want to generate code for a **stand-alone plugin**:
 - It is recommended to use `-dry-run` to get the content first, or move the SQL **to** `plugins/<pluginID>/migrations/001_<table>.sql` after generation, and rename and register `Migrations()` according to the plugin migration specifications (use `embed` + lexicographic version for plugin migration, see [Plugin database migration](/plugin/migration) for the rules);
 - Automatic DROP for plugin table uninstallation also relies on you registering the table name in `Meta.DropTables`, and the generator will not change `plugin.go` for you.
 :::
@@ -136,10 +136,10 @@ The generator only writes the above 3 files and does not modify any existing fil
 1. **Register Route**: Expand and merge the return value of `<Type>Routes()` into the `Routes()` (core) of `internal/httpapi/routes.go` or the slice of your plugin `Routes()`.
 2. **Confirm that the page menu line exists**: The menu corresponding to `menuCode` (default `module`, such as `article`) must exist in `sys_menu` and be of non-button type, otherwise the button cannot be hung (if the core route is not parsed, an error will be reported directly, and the plugin will skip it). You can insert this menu in advance using bootstrap SQL/migration, or create it manually in menu management (note that `managed` is consistent with the code).
 3. **Confirm the audit directory**: The permission code of the generated route is in the shape of `<permission>:query` (for example, `cms:article:query`). The automatically derived `AuditModule` takes the first two sections of the permission code, that is, `cms.article` (the colon is replaced by a period to connect the first two sections). This module encoding must be declared in `sys_audit_catalog`, otherwise the `kernel.Build` audit contract check will fail. If the module code is not in the directory, you need to supplement the directory record or explicitly specify an existing `AuditModule` in the generated `Routes()`.
-4. **Update routing gold sample with OpenAPI**: `routes.golden` (append-only gold sample test) and `go run ./cmd/gen-api` update `backend/api/openapi/openapi.json`.
+4. **Update routing gold sample with OpenAPI**: `routes.golden` (append-only gold sample test) and `go run ./cmd/gen-api` update `server/api/openapi/openapi.json`.
 5. **Package and Role Authorization**: Add the new page menu to the package `sys_plan_menu` (if it is to be used by non-super-managed tenants), and check the button permissions in role management.
 6. **Front-end page and component mapping**: `gen-module` **Front-end code is not generated**. You need to handwrite the React page and register the `page-map.tsx` mapping, `sys_menu.component` value and `zh.json`/`en.json` entry.
 
 ## 5. Self-test guarantee
 
-`backend/codegen/generate_test.go` provides unit tests for the generator (run `go test ./codegen/...` to view them). When you modify `templates.go` or `spec.go`, it is recommended to first use `-dry-run` to check whether the generated SQL placeholder numbers correspond to the `args` sequence one-to-one.
+`server/codegen/generate_test.go` provides unit tests for the generator (run `go test ./codegen/...` to view them). When you modify `templates.go` or `spec.go`, it is recommended to first use `-dry-run` to check whether the generated SQL placeholder numbers correspond to the `args` sequence one-to-one.

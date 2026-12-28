@@ -26,7 +26,7 @@ type Envelope struct {
 
 ## 2. Summary list of business error codes
 
-The definition is concentrated on `backend/internal/pkg/errors/codes.go`, and a small number of business-specific codes (such as `40105`, `50300` multiplexing, `member` plugin private code) appear directly in the Handler.
+The definition is concentrated on `server/internal/pkg/errors/codes.go`, and a small number of business-specific codes (such as `40105`, `50300` multiplexing, `member` plugin private code) appear directly in the Handler.
 
 | Business code | constant name | HTTP status | Trigger scenarios and front-end behaviors |
 | --- | --- | --- | --- |
@@ -59,7 +59,7 @@ The `member` plugin also has a set of plugin partial business codes for `40002`â
 
 ## 3. How the front-end Axios interceptor consumes these codes
 
-(For detailed front-end implementation, see [Request layer and session synchronization](/frontend/request-auth))
+(For detailed front-end implementation, see [Request layer and session synchronization](/admin/request-auth))
 
 1. As long as the HTTP status is `200` and `code === 0`, unpack directly and return `data`.
 2. Enter the **refresh token retry branch** in the following situations (provided that the preference setting `enableRefreshToken` is turned on, the interface is not a public interface, and this request has not been retried `_retried`):
@@ -73,7 +73,7 @@ The `member` plugin also has a set of plugin partial business codes for `40002`â
 
 ### 4.1 Language pack files and loading
 
-- File locations: `backend/internal/pkg/i18n/locale/zh.json` and `en.json`.
+- File locations: `server/internal/pkg/i18n/locale/zh.json` and `en.json`.
 - The source language (`SourceLanguage`) is **`zh`** (Chinese); the message directory currently only has these two language pack files built in.
 - Format: The standard JSON format of go-i18n v2 (with message ID as key, value can be a string or an object with `other`/`translation`), and supports `{{.Var}}` template placeholder. For example:
   ```json
@@ -107,7 +107,7 @@ Scenario: Texts such as the reason for login failure and the reason for plugin d
 
 ## 5. i18n anti-leak check script (`check_fail_i18n.sh`)
 
-Both CI and manual checks run `backend/scripts/check_fail_i18n.sh`. Its goal is: **Any message key handed to the frontend or dropped into the library must exist in both Chinese and English packages**, otherwise users will see the exposed `"errors.foo_bar"` string.
+Both CI and manual checks run `server/scripts/check_fail_i18n.sh`. Its goal is: **Any message key handed to the frontend or dropped into the library must exist in both Chinese and English packages**, otherwise users will see the exposed `"errors.foo_bar"` string.
 
 The script uses `grep` (`rg` is deliberately not used because not all development machines have ripgrep installed) to scan three types of references:
 

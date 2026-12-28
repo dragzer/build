@@ -7,7 +7,7 @@ dragz's scheduled tasks and asynchronous queues use a combination of **Asynq (ba
 
 ## 1. Process and configuration
 
-Entry: `backend/cmd/jobs-runner` (local configuration `backend/etc/jobs-runner.yaml`).
+Entry: `server/cmd/jobs-runner` (local configuration `server/etc/jobs-runner.yaml`).
 
 ### 1.1 Startup sequence and shared configuration constraints
 
@@ -22,7 +22,7 @@ Entry: `backend/cmd/jobs-runner` (local configuration `backend/etc/jobs-runner.y
 
 ### 1.2 Built-in health and monitoring endpoints (jobs-runner’s own HTTP service)
 
-The code is located at `backend/internal/jobs/runner/server.go`:
+The code is located at `server/internal/jobs/runner/server.go`:
 
 | endpoint | Description |
 | --- | --- |
@@ -48,7 +48,7 @@ You can add, modify, start and stop Cron, manually "execute immediately" and vie
 
 ## 3. Cron expression and month-end `L` extension
 
-The parsing logic is located at `backend/internal/jobs/cron.go`:
+The parsing logic is located at `server/internal/jobs/cron.go`:
 
 - **Standard 5-segment Cron**: minutes, hours, days, months, days of the week (`ParseSchedule` uses the robfig/cron standard 5-segment parser).
 - **Support month-end `L`**: Support `L` (the last day of each month) in the "day" field.
@@ -58,7 +58,7 @@ The parsing logic is located at `backend/internal/jobs/cron.go`:
 
 ## 4. 7 whitelist processors (`AllowedHandlers`)
 
-Source code: `backend/internal/jobs/handlers.go`.
+Source code: `server/internal/jobs/handlers.go`.
 
 :::warning The processor name must hit the whitelist
 Task rows are data in the database, so the `handler` column must not be used to reflect any function name. `HandlerAllowed` forces the `AllowedHandlers` whitelist to be verified, and values ​​not in the list are refused to be saved/executed to prevent unauthorized code execution in the background. All tasks are fixed into Asynq's **`platform` queue** through `QueueFor(handler)`.

@@ -42,9 +42,8 @@ const config: Config = {
           sidebarPath: './sidebars.ts',
           exclude: [
             '**/README*.md',
-            'backend/docs/**',
-            'backend/api/**',
-            'frontend/admin/**',
+            'server/docs/**',
+            'server/api/**',
             'website/**',
           ],
           showLastUpdateTime: true,
@@ -84,7 +83,7 @@ const config: Config = {
   themeConfig: {
     image: 'logo.svg',
     metadata: [
-      {name: 'keywords', content: '知序,dragz,多租户,插件化后台,go-zero,PostgreSQL RLS,React,权限系统,开发文档'},
+      {name: 'keywords', content: '知序,多租户,插件化后台,go-zero,PostgreSQL RLS,React,权限系统,开发文档'},
       {name: 'theme-color', content: '#2563eb'},
     ],
     colorMode: {
@@ -103,8 +102,8 @@ const config: Config = {
         {to: '/guide/introduction', label: '新手入门', position: 'left', activeBasePath: 'guide'},
         {to: '/features/overview', label: '功能手册', position: 'left', activeBasePath: 'features'},
         {to: '/architecture/overview', label: '架构设计', position: 'left', activeBasePath: 'architecture'},
-        {to: '/backend/conventions', label: '后端手册', position: 'left', activeBasePath: 'backend'},
-        {to: '/frontend/overview', label: '前端手册', position: 'left', activeBasePath: 'frontend'},
+        {to: '/server/conventions', label: '后端手册', position: 'left', activeBasePath: 'server'},
+        {to: '/admin/overview', label: '前端手册', position: 'left', activeBasePath: 'admin'},
         {to: '/plugin/overview', label: '插件开发', position: 'left', activeBasePath: 'plugin'},
         {to: '/database/overview', label: '数据库', position: 'left', activeBasePath: 'database'},
         {to: '/api/convention', label: '接口文档', position: 'left', activeBasePath: 'api'},
@@ -138,15 +137,15 @@ const config: Config = {
           items: [
             {label: '总体架构', to: '/architecture/overview'},
             {label: '多租户与 SaaS 架构', to: '/architecture/multi-tenant'},
-            {label: '后端开发规范', to: '/backend/conventions'},
-            {label: '手写 CRUD 实战', to: '/backend/crud-tutorial'},
+            {label: '后端开发规范', to: '/server/conventions'},
+            {label: '手写 CRUD 实战', to: '/server/crud-tutorial'},
           ],
         },
         {
           title: '前端与插件',
           items: [
-            {label: '前端工程概览', to: '/frontend/overview'},
-            {label: '路由与菜单驱动', to: '/frontend/routing-menu'},
+            {label: '前端工程概览', to: '/admin/overview'},
+            {label: '路由与菜单驱动', to: '/admin/routing-menu'},
             {label: '插件体系总览', to: '/plugin/overview'},
             {label: '独立打包与交付', to: '/plugin/package'},
           ],
@@ -161,7 +160,7 @@ const config: Config = {
           ],
         },
       ],
-      copyright: `Copyright © ${new Date().getFullYear()} 知序（dragz）. 本手册基于仓库源码编写 · MIT License`,
+      copyright: `Copyright © ${new Date().getFullYear()} 知序. 本手册基于仓库源码编写 · MIT License`,
     },
     prism: {
       theme: prismThemes.github,

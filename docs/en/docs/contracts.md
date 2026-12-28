@@ -3,19 +3,7 @@
 [中文](../../zh/docs/contracts.md) | **English**
 
 ```
-plugin-repo/
-├─ manifest.json            # manifestSchemaVersion, id, name, version, dependsOn,
-│                           # engineRange, components, frontends, goRequires, npmDependencies
-├─ backend/                 # package <id>; no go.mod/go.sum/package.json/lockfiles
-│  ├─ plugin.go             # Meta.Version must equal manifest.version
-│  ├─ queries/ sqlc/ sqlc.yaml core-schema.sql   # plugin-owned sqlc (optional)
-│  └─ migrations/NNN_*.sql
-├─ frontend/
-│  ├─ pages/...             # admin pages (or frontend/admin/pages/...)
-│  ├─ shared/...            # copied to shell src/plugins/<id>/shared/
-│  ├─ locales/{zh,en}.json  # pages.<id>* fragments
-│  └─ page-map.json
-├─ deploy/run.sh            # local workspace assembly + deploy bundle
+plugin-repo/├─ manifest.json            # manifestSchemaVersion, id, name, version, dependsOn,│                           # engineRange, components, frontends, goRequires, npmDependencies├─ server/                 # package <id>; no go.mod/go.sum/package.json/lockfiles│  ├─ plugin.go             # Meta.Version must equal manifest.version│  ├─ queries/ sqlc/ sqlc.yaml core-schema.sql   # plugin-owned sqlc (optional)│  └─ migrations/NNN_*.sql├─ admin/│  ├─ pages/...             # admin pages (or admin/pages/...)│  ├─ shared/...            # copied to shell src/plugins/<id>/shared/│  ├─ locales/{zh,en}.json  # pages.<id>* fragments│  └─ page-map.json├─ deploy/run.sh            # local workspace assembly + deploy bundle
 └─ .github/workflows/ci.yml # calls dragzer/build/.github/workflows/plugin-ci.yml@<sha>
 ```
 
