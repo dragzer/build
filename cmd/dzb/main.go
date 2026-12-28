@@ -1,4 +1,4 @@
-// Command dragzer-build is the standalone build CLI for the dragzer repository
+// Command dzb is the standalone build CLI for the dragzer repository
 // family. It assembles plugin repositories into a system checkout, validates
 // plugin repositories, packs delivery zips, scaffolds new plugins, checks
 // contracts/locks, and generates/compares per-edition OpenAPI golden files.
@@ -60,24 +60,24 @@ func main() {
 		if buildVersion != "" {
 			v += " (" + buildVersion + ")"
 		}
-		fmt.Println("dragzer-build", v)
+		fmt.Println("dzb", v)
 		return
 	case "help", "--help", "-h":
 		usage()
 		return
 	default:
-		fmt.Fprintf(os.Stderr, "dragzer-build: unknown command %q\n", cmd)
+		fmt.Fprintf(os.Stderr, "dzb: unknown command %q\n", cmd)
 		usage()
 		os.Exit(2)
 	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "dragzer-build %s: %v\n", cmd, err)
+		fmt.Fprintf(os.Stderr, "dzb %s: %v\n", cmd, err)
 		os.Exit(1)
 	}
 }
 
 func usage() {
-	fmt.Fprint(os.Stderr, `usage: dragzer-build <command> [flags]
+	fmt.Fprint(os.Stderr, `usage: dzb <command> [flags]
 
 commands:
   staging        create a clean staging tree from a system checkout
@@ -143,7 +143,7 @@ func cmdStaging(args []string) error {
 	force := fs.Bool("force", false, "replace a non-empty destination")
 	buildDir := fs.String("build-dir", "", "dragzer/build checkout for copying non-source build assets")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: dragzer-build staging -system SYSTEM_DIR -workspace DIR [-ref REF] [-force] [-build-dir DIR]")
+		fmt.Fprintln(os.Stderr, "usage: dzb staging -system SYSTEM_DIR -workspace DIR [-ref REF] [-force] [-build-dir DIR]")
 	}
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -186,7 +186,7 @@ func cmdAssemble(args []string) error {
 	fs.Var(&lockedRefsFlag, "locked-ref", "id=sha commit pin for dependency plugins (repeatable)")
 	buildDir := fs.String("build-dir", "", "dragzer/build checkout for copying non-source build assets into the staging tree")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: dragzer-build assemble (-workspace DIR) (-dir PLUGIN | -repo REPO [-ref REF] | -zip ZIP) [flags]")
+		fmt.Fprintln(os.Stderr, "usage: dzb assemble (-workspace DIR) (-dir PLUGIN | -repo REPO [-ref REF] | -zip ZIP) [flags]")
 	}
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -262,7 +262,7 @@ func cmdValidate(args []string) error {
 	fs := newFlagSet("validate")
 	dir := fs.String("dir", ".", "plugin repository directory")
 	system := fs.String("system", defaultSystemDir(), "target system checkout (its backend/contracts/engine.json is authoritative)")
-	fs.Usage = func() { fmt.Fprintln(os.Stderr, "usage: dragzer-build validate -dir PLUGIN_DIR -system SYSTEM_DIR") }
+	fs.Usage = func() { fmt.Fprintln(os.Stderr, "usage: dzb validate -dir PLUGIN_DIR -system SYSTEM_DIR") }
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -283,7 +283,7 @@ func cmdPack(args []string) error {
 	outDir := fs.String("dir", "", "write an unpacked repository layout to this directory instead of a zip")
 	workspace := fs.String("workspace", "", "host/staging workspace root for -from-host")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: dragzer-build pack -plugin-dir PLUGIN_DIR [-o ZIP] [-dir OUT_DIR]")
+		fmt.Fprintln(os.Stderr, "usage: dzb pack -plugin-dir PLUGIN_DIR [-o ZIP] [-dir OUT_DIR]")
 	}
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -323,7 +323,7 @@ func cmdNewPlugin(args []string) error {
 	inHost := fs.Bool("in-host", false, "legacy development mode: scaffold inside a system checkout")
 	workspace := fs.String("workspace", "", "host/staging workspace root for -in-host")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: dragzer-build new-plugin -id ID [-dir DIR] [-with-frontend] [-with-migration]")
+		fmt.Fprintln(os.Stderr, "usage: dzb new-plugin -id ID [-dir DIR] [-with-frontend] [-with-migration]")
 	}
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -349,7 +349,7 @@ func cmdNewPlugin(args []string) error {
 		return err
 	}
 	fmt.Printf("new-plugin: created %s\n", created)
-	fmt.Println("new-plugin: next — dragzer-build validate -dir " + created + " -system <system>")
+	fmt.Println("new-plugin: next — dzb validate -dir " + created + " -system <system>")
 	return nil
 }
 
@@ -362,7 +362,7 @@ func cmdDoctor(args []string) error {
 	pluginDirFlags := multiFlag{}
 	fs.Var(&pluginDirFlags, "plugin-dir", "id=dir local plugin directory (repeatable)")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: dragzer-build doctor -system SYSTEM_DIR [-edition FILE] [-lock FILE] [-plugin-dir id=dir]...")
+		fmt.Fprintln(os.Stderr, "usage: dzb doctor -system SYSTEM_DIR [-edition FILE] [-lock FILE] [-plugin-dir id=dir]...")
 	}
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -398,7 +398,7 @@ func cmdVersionCheck(args []string) error {
 	pluginDirFlags := multiFlag{}
 	fs.Var(&pluginDirFlags, "plugin-dir", "id=dir local plugin directory (repeatable)")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: dragzer-build version-check -system SYSTEM_DIR [-lock FILE] [-plugin-dir id=dir]...")
+		fmt.Fprintln(os.Stderr, "usage: dzb version-check -system SYSTEM_DIR [-lock FILE] [-plugin-dir id=dir]...")
 	}
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -436,7 +436,7 @@ func cmdLock(args []string) error {
 	token := fs.String("token", "", "GitHub token for private repositories")
 	workDir := fs.String("work-dir", "", "parent directory for the temporary staging tree")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: dragzer-build lock -edition editions/full.yaml -system-dir SYSTEM_DIR -out release.lock.json [-update]")
+		fmt.Fprintln(os.Stderr, "usage: dzb lock -edition editions/full.yaml -system-dir SYSTEM_DIR -out release.lock.json [-update]")
 	}
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -486,7 +486,7 @@ func cmdSettle(args []string) error {
 	fs := newFlagSet("settle")
 	workspace := fs.String("workspace", "", "assembled staging workspace root (required)")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: dragzer-build settle -workspace DIR")
+		fmt.Fprintln(os.Stderr, "usage: dzb settle -workspace DIR")
 	}
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -514,7 +514,7 @@ func cmdGenOpenAPI(args []string) error {
 	updateGolden := fs.Bool("update-golden", false, "write the generated output into -golden-dir")
 	out := fs.String("out", "", "explicit output path for the generated OpenAPI file")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: dragzer-build gen-openapi -workspace DIR -edition NAME [-golden-dir DIR [-update-golden]] [-out FILE]")
+		fmt.Fprintln(os.Stderr, "usage: dzb gen-openapi -workspace DIR -edition NAME [-golden-dir DIR [-update-golden]] [-out FILE]")
 	}
 	if err := fs.Parse(args); err != nil {
 		return err

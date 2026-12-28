@@ -9,7 +9,7 @@ import (
 )
 
 // engineContract mirrors backend/schemas/engine.json. The JSON file is the
-// source of truth shared with the standalone dragzer-build CLI; the constants
+// source of truth shared with the standalone dzb CLI; the constants
 // in version.go are a transitional convenience kept in sync by this test.
 type engineContract struct {
 	EngineVersion         string   `json:"engineVersion"`

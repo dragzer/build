@@ -80,7 +80,7 @@ func collectPluginIssues(dir string, engine EngineContract, systemRoot string) [
 
 	// The target system's contract must not be newer than this CLI supports.
 	if engine.ManifestSchemaVersion != ManifestSchemaVersion {
-		add("", fmt.Sprintf("target system manifestSchemaVersion=%d, CLI supports %d (upgrade dragzer-build)", engine.ManifestSchemaVersion, ManifestSchemaVersion))
+		add("", fmt.Sprintf("target system manifestSchemaVersion=%d, CLI supports %d (upgrade dzb)", engine.ManifestSchemaVersion, ManifestSchemaVersion))
 	}
 
 	// Symlinks escaping the plugin directory are a path-escape risk.

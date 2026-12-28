@@ -1,5 +1,5 @@
 // Package pluginpkg contains the pure file-operation implementation shared by
-// the dragzer-build CLI: manifest validation, archive/local source loading,
+// the dzb CLI: manifest validation, archive/local source loading,
 // staging assembly, frontend patching, locale merging, dependency checks and
 // plugin packaging.
 //

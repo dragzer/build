@@ -39,7 +39,7 @@ type Edition struct {
 }
 
 // LockFile is release.lock.json: the immutable build input produced by
-// `dragzer-build lock` and verified (never rewritten) by builds and releases.
+// `dzb lock` and verified (never rewritten) by builds and releases.
 type LockFile struct {
 	LockVersion int            `json:"lockVersion"`
 	Edition     string         `json:"edition"`
@@ -404,7 +404,7 @@ func BuildLock(ctx context.Context, opts BuildLockOptions) (LockFile, error) {
 	sort.Slice(lock.Plugins, func(i, j int) bool { return lock.Plugins[i].ID < lock.Plugins[j].ID })
 
 	// Settle Go and pnpm lockfiles in the staging tree. Release builds run
-	// the same step through `dragzer-build settle` before verifying the hashes.
+	// the same step through `dzb settle` before verifying the hashes.
 	if err := SettleDeps(ctx, staging); err != nil {
 		return LockFile{}, err
 	}
@@ -424,7 +424,7 @@ func BuildLock(ctx context.Context, opts BuildLockOptions) (LockFile, error) {
 
 // SettleDeps merges and normalises the dependency lockfiles of an assembled
 // staging tree: `go mod tidy` in backend/ and `pnpm install --lockfile-only`
-// in frontend/admin/. `dragzer-build lock` uses it before recording the
+// in frontend/admin/. `dzb lock` uses it before recording the
 // dependency hashes, and release builds run it again before doctor verifies
 // those hashes, so lock generation and release verification share one path.
 func SettleDeps(ctx context.Context, workspace string) error {
@@ -485,7 +485,7 @@ func VerifyWorkspaceDeps(workspace string, lock LockFile) error {
 		}
 	}
 	if len(drift) > 0 {
-		return fmt.Errorf("dependency lock drift (run dragzer-build lock and commit release.lock.json):\n  - %s", strings.Join(drift, "\n  - "))
+		return fmt.Errorf("dependency lock drift (run dzb lock and commit release.lock.json):\n  - %s", strings.Join(drift, "\n  - "))
 	}
 	return nil
 }

@@ -2,7 +2,7 @@ services:
   admin-web:
     build:
       context: ${WORKSPACE_DIR:?set WORKSPACE_DIR to the assembled staging root}
-      dockerfile: ${BUILD_DIR:?set BUILD_DIR to the dragzer-build checkout}/targets/admin-web/Dockerfile
+      dockerfile: ${BUILD_DIR:?set BUILD_DIR to the dzb checkout}/targets/admin-web/Dockerfile
     ports:
       - "127.0.0.1:5279:80"
     depends_on:

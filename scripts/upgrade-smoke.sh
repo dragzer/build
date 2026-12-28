@@ -17,7 +17,7 @@ BUILD_DIR="${BUILD_DIR:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 SYSTEM_DIR="${SYSTEM_DIR:-$(cd "$BUILD_DIR/.." && pwd)/system}"
 OLD_SYSTEM_DIR="${OLD_SYSTEM_DIR:?set OLD_SYSTEM_DIR to the previous release system checkout}"
 OLD_LOCK="${OLD_LOCK:-}"
-DRAGZER_BUILD="${DRAGZER_BUILD:-dragzer-build}"
+DZB_BIN="${DZB_BIN:-dzb}"
 PROJECT="${SMOKE_PROJECT:-dragz-upgrade-smoke}"
 API_PORT="${SMOKE_API_PORT:-25280}"
 WORK="$(mktemp -d)"
@@ -36,19 +36,19 @@ trap cleanup EXIT
 
 [ -d "$SYSTEM_DIR/backend" ] || fail "SYSTEM_DIR=$SYSTEM_DIR does not look like a system checkout"
 [ -d "$OLD_SYSTEM_DIR/backend" ] || fail "OLD_SYSTEM_DIR=$OLD_SYSTEM_DIR does not look like a system checkout"
-command -v "$DRAGZER_BUILD" >/dev/null 2>&1 || fail "dragzer-build binary not found (set DRAGZER_BUILD)"
+command -v "$DZB_BIN" >/dev/null 2>&1 || fail "dzb binary not found (set DZB_BIN)"
 
 assemble_edition() {
   local system="$1" ws="$2" edition="$3" label="$4"
   rm -rf "$ws"
-  "$DRAGZER_BUILD" staging -system "$system" -workspace "$ws" -force >/dev/null
+  "$DZB_BIN" staging -system "$system" -workspace "$ws" -force >/dev/null
   python3 - "$edition" <<'PY' | while read -r id repo ref; do
 import sys, yaml
 doc = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
 for p in doc.get("plugins") or []:
     print(p["id"], p["repo"], p["ref"])
 PY
-    "$DRAGZER_BUILD" assemble -workspace "$ws" -repo "$repo" -ref "$ref" -force >/dev/null
+    "$DZB_BIN" assemble -workspace "$ws" -repo "$repo" -ref "$ref" -force >/dev/null
   done
   ok "assembled $label"
 }
@@ -56,14 +56,14 @@ PY
 assemble_from_lock() {
   local system="$1" ws="$2" lock="$3" label="$4"
   rm -rf "$ws"
-  "$DRAGZER_BUILD" staging -system "$system" -workspace "$ws" -force >/dev/null
+  "$DZB_BIN" staging -system "$system" -workspace "$ws" -force >/dev/null
   python3 - "$lock" <<'PY' | while read -r id repo ref; do
 import json, sys
 doc = json.load(open(sys.argv[1], encoding="utf-8"))
 for p in doc.get("plugins") or []:
     print(p["id"], p["repo"], p["ref"])
 PY
-    "$DRAGZER_BUILD" assemble -workspace "$ws" -repo "$repo" -ref "$ref" -force >/dev/null
+    "$DZB_BIN" assemble -workspace "$ws" -repo "$repo" -ref "$ref" -force >/dev/null
   done
   ok "assembled $label"
 }

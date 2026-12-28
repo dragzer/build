@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shared helpers for dragzer-build deployment scripts — source-only.
+# Shared helpers for dzb deployment scripts — source-only.
 #
 # Paths are resolved from explicit parameters, never from the caller's cwd:
 #   BUILD_DIR     this repository root (Dockerfiles, compose/k3s manifests)

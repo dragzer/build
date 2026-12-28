@@ -151,7 +151,7 @@ func (m Manifest) Validate() error {
 // engineVersion satisfies EngineRange.
 func (m Manifest) ValidateAgainst(engine EngineContract) error {
 	if m.ManifestSchemaVersion < 0 || m.ManifestSchemaVersion > engine.ManifestSchemaVersion {
-		return fmt.Errorf("manifest: manifestSchemaVersion %d is newer than supported %d (upgrade dragzer-build)", m.ManifestSchemaVersion, engine.ManifestSchemaVersion)
+		return fmt.Errorf("manifest: manifestSchemaVersion %d is newer than supported %d (upgrade dzb)", m.ManifestSchemaVersion, engine.ManifestSchemaVersion)
 	}
 	if !ValidID(m.ID) {
 		return fmt.Errorf("manifest: invalid id %q (want ^[a-z][a-z0-9]{2,15}$)", m.ID)

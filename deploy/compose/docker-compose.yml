@@ -8,7 +8,7 @@ services:
   postgres:
     build:
       context: ${WORKSPACE_DIR:?set WORKSPACE_DIR to the assembled staging root}
-      dockerfile: ${BUILD_DIR:?set BUILD_DIR to the dragzer-build checkout}/targets/postgres/Dockerfile.postgres
+      dockerfile: ${BUILD_DIR:?set BUILD_DIR to the dzb checkout}/targets/postgres/Dockerfile.postgres
     image: dragz-postgres:local
     environment:
       POSTGRES_DB: dragz_admin
@@ -40,7 +40,7 @@ services:
   admin-api:
     build:
       context: ${WORKSPACE_DIR:?set WORKSPACE_DIR to the assembled staging root}
-      dockerfile: ${BUILD_DIR:?set BUILD_DIR to the dragzer-build checkout}/targets/backend/admin-api/Dockerfile
+      dockerfile: ${BUILD_DIR:?set BUILD_DIR to the dzb checkout}/targets/backend/admin-api/Dockerfile
     depends_on:
       postgres:
         condition: service_healthy
@@ -59,7 +59,7 @@ services:
   jobs-runner:
     build:
       context: ${WORKSPACE_DIR:?set WORKSPACE_DIR to the assembled staging root}
-      dockerfile: ${BUILD_DIR:?set BUILD_DIR to the dragzer-build checkout}/targets/backend/jobs-runner/Dockerfile
+      dockerfile: ${BUILD_DIR:?set BUILD_DIR to the dzb checkout}/targets/backend/jobs-runner/Dockerfile
     depends_on:
       postgres:
         condition: service_healthy

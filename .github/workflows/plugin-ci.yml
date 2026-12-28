@@ -84,19 +84,19 @@ jobs:
         with:
           node-version: 22
 
-      - name: Download verified dragzer-build CLI
+      - name: Download verified dzb CLI
         run: |
           set -euo pipefail
           base="https://github.com/dragzer/build/releases/download/${BUILD_VERSION}"
-          curl -fsSL "$base/dragzer-build-linux-amd64" -o /tmp/dragzer-build-linux-amd64
+          curl -fsSL "$base/dzb-linux-amd64" -o /tmp/dzb-linux-amd64
           curl -fsSL "$base/SHA256SUMS" -o /tmp/SHA256SUMS
-          (cd /tmp && grep ' dragzer-build-linux-amd64$' SHA256SUMS | sha256sum -c -)
-          chmod +x /tmp/dragzer-build-linux-amd64
-          sudo mv /tmp/dragzer-build-linux-amd64 /usr/local/bin/dragzer-build
-          dragzer-build version
+          (cd /tmp && grep ' dzb-linux-amd64$' SHA256SUMS | sha256sum -c -)
+          chmod +x /tmp/dzb-linux-amd64
+          sudo mv /tmp/dzb-linux-amd64 /usr/local/bin/dzb
+          dzb version
 
       - name: Validate plugin against target system
-        run: dragzer-build validate -dir "$PLUGIN_PATH" -system system
+        run: dzb validate -dir "$PLUGIN_PATH" -system system
 
       - name: sqlc generate zero diff (plugin-owned schema)
         if: ${{ hashFiles(format('{0}/backend/sqlc.yaml', inputs.plugin_path)) != '' }}
@@ -114,7 +114,7 @@ jobs:
       - name: Assemble staging tree (with plugin tests)
         run: |
           set -euo pipefail
-          dragzer-build assemble \
+          dzb assemble \
             -workspace staging -system system -system-ref "${{ inputs.system_ref }}" \
             -dir "$PLUGIN_PATH" -include-tests -force
           grep -q "$PLUGIN_ID" staging/.dragz-assemble-manifest.json

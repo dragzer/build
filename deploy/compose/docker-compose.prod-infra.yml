@@ -22,7 +22,7 @@ services:
     # runs from it); the image depends on no host-path bind mounts.
     build:
       context: ${WORKSPACE_DIR:?set WORKSPACE_DIR to the assembled staging root}
-      dockerfile: ${BUILD_DIR:?set BUILD_DIR to the dragzer-build checkout}/targets/postgres/Dockerfile.postgres
+      dockerfile: ${BUILD_DIR:?set BUILD_DIR to the dzb checkout}/targets/postgres/Dockerfile.postgres
     image: dragz-postgres-bootstrap:local
     container_name: dragz-postgres
     restart: unless-stopped

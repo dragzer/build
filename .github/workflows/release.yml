@@ -67,7 +67,7 @@ jobs:
           echo "system_ref=$(python3 -c "import json;print(json.load(open('$lock'))['system']['ref'])")" >> "$GITHUB_OUTPUT"
 
       - name: Build CLI
-        run: go build -o /usr/local/bin/dragzer-build ./cmd/dragzer-build
+        run: go build -o /usr/local/bin/dzb ./cmd/dzb
 
       - name: Checkout system at locked commit
         uses: actions/checkout@v4
@@ -81,20 +81,20 @@ jobs:
         run: |
           set -euo pipefail
           lock="${{ inputs.lock || 'release.lock.json' }}"
-          dragzer-build doctor -system system -edition "editions/${{ steps.meta.outputs.edition }}.yaml" -lock "$lock"
+          dzb doctor -system system -edition "editions/${{ steps.meta.outputs.edition }}.yaml" -lock "$lock"
 
       - name: Assemble locked plugins
         run: |
           set -euo pipefail
           lock="${{ inputs.lock || 'release.lock.json' }}"
-          dragzer-build staging -system system -workspace "$GITHUB_WORKSPACE/staging" -force
+          dzb staging -system system -workspace "$GITHUB_WORKSPACE/staging" -force
           python3 -c "import json; [print(p['repo'], p['ref'], p.get('subdir','')) for p in json.load(open('$lock'))['plugins']]" | while read -r repo ref subdir; do
             args=(-workspace "$GITHUB_WORKSPACE/staging" -repo "$repo" -ref "$ref" -force -require-pinned)
             [ -n "$subdir" ] && args+=(-subdir "$subdir")
-            dragzer-build assemble "${args[@]}"
+            dzb assemble "${args[@]}"
           done
-          dragzer-build settle -workspace "$GITHUB_WORKSPACE/staging"
-          dragzer-build doctor -system system -lock "$lock" -workspace "$GITHUB_WORKSPACE/staging"
+          dzb settle -workspace "$GITHUB_WORKSPACE/staging"
+          dzb doctor -system system -lock "$lock" -workspace "$GITHUB_WORKSPACE/staging"
 
       - name: Test assembled tree
         working-directory: staging/backend
@@ -136,13 +136,13 @@ jobs:
       - name: Build CLI and staging
         run: |
           set -euo pipefail
-          go build -o /usr/local/bin/dragzer-build ./cmd/dragzer-build
+          go build -o /usr/local/bin/dzb ./cmd/dzb
           lock="${{ inputs.lock || 'release.lock.json' }}"
-          dragzer-build staging -system system -workspace "$GITHUB_WORKSPACE/staging" -force
+          dzb staging -system system -workspace "$GITHUB_WORKSPACE/staging" -force
           python3 -c "import json; [print(p['repo'], p['ref'], p.get('subdir','')) for p in json.load(open('$lock'))['plugins']]" | while read -r repo ref subdir; do
             args=(-workspace "$GITHUB_WORKSPACE/staging" -repo "$repo" -ref "$ref" -force -require-pinned)
             [ -n "$subdir" ] && args+=(-subdir "$subdir")
-            dragzer-build assemble "${args[@]}"
+            dzb assemble "${args[@]}"
           done
 
       - name: Build binaries
@@ -239,7 +239,7 @@ jobs:
           files: |
             dist/bundle/deploy-bundle.tar.gz
             dist/bundle/SHA256SUMS
-            dist/bundle/bin/dragzer-build-*
+            dist/bundle/bin/dzb-*
             dist/release/release.json
             dist/release/sbom.spdx.json
             dist/release/release-SHA256SUMS

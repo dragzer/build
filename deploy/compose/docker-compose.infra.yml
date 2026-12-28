@@ -6,7 +6,7 @@ services:
   postgres:
     build:
       context: ${WORKSPACE_DIR:?set WORKSPACE_DIR to the assembled staging root}
-      dockerfile: ${BUILD_DIR:?set BUILD_DIR to the dragzer-build checkout}/targets/postgres/Dockerfile.postgres
+      dockerfile: ${BUILD_DIR:?set BUILD_DIR to the dzb checkout}/targets/postgres/Dockerfile.postgres
     image: dragz-postgres:local
     environment:
       POSTGRES_DB: dragz_admin

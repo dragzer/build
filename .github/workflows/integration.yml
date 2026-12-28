@@ -87,17 +87,17 @@ jobs:
 
       - name: Build CLI from this checkout
         working-directory: build
-        run: go build -o /usr/local/bin/dragzer-build ./cmd/dragzer-build
+        run: go build -o /usr/local/bin/dzb ./cmd/dzb
 
       - name: Assemble edition
         run: |
           set -euo pipefail
-          dragzer-build staging -system system -workspace "$WORKSPACE_DIR" -force
+          dzb staging -system system -workspace "$WORKSPACE_DIR" -force
           plugins=$(python3 -c "import yaml,sys; d=yaml.safe_load(open('build/editions/${{ matrix.edition }}.yaml')); print(' '.join(p['id'] for p in (d.get('plugins') or [])))")
           for id in $plugins; do
             repo=$(python3 -c "import yaml; d=yaml.safe_load(open('build/editions/${{ matrix.edition }}.yaml')); print([p['repo'] for p in d['plugins'] if p['id']=='$id'][0])")
             ref=$(python3 -c "import yaml; d=yaml.safe_load(open('build/editions/${{ matrix.edition }}.yaml')); print([p['ref'] for p in d['plugins'] if p['id']=='$id'][0])")
-            dragzer-build assemble -workspace "$WORKSPACE_DIR" -repo "$repo" -ref "$ref" -include-tests -force
+            dzb assemble -workspace "$WORKSPACE_DIR" -repo "$repo" -ref "$ref" -include-tests -force
           done
           cat "$WORKSPACE_DIR/.dragz-assemble-manifest.json"
 
@@ -192,14 +192,14 @@ jobs:
 
       - name: Build CLI from this checkout
         working-directory: build
-        run: go build -o /usr/local/bin/dragzer-build ./cmd/dragzer-build
+        run: go build -o /usr/local/bin/dzb ./cmd/dzb
 
       - name: Run full -> core -> full smoke on one database
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          export BUILD_DIR="$PWD/build" SYSTEM_DIR="$PWD/system" DRAGZER_BUILD=/usr/local/bin/dragzer-build
+          export BUILD_DIR="$PWD/build" SYSTEM_DIR="$PWD/system" DZB_BIN=/usr/local/bin/dzb
           bash build/scripts/lifecycle-smoke.sh
 
   upgrade:
@@ -248,12 +248,12 @@ jobs:
 
       - name: Build CLI from this checkout
         working-directory: build
-        run: go build -o /usr/local/bin/dragzer-build ./cmd/dragzer-build
+        run: go build -o /usr/local/bin/dzb ./cmd/dzb
 
       - name: Run previous-release database upgrade smoke
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          export BUILD_DIR="$PWD/build" SYSTEM_DIR="$PWD/system" OLD_SYSTEM_DIR="$PWD/old-system" OLD_LOCK="$PWD/old-lock.json" DRAGZER_BUILD=/usr/local/bin/dragzer-build
+          export BUILD_DIR="$PWD/build" SYSTEM_DIR="$PWD/system" OLD_SYSTEM_DIR="$PWD/old-system" OLD_LOCK="$PWD/old-lock.json" DZB_BIN=/usr/local/bin/dzb
           bash build/scripts/upgrade-smoke.sh
