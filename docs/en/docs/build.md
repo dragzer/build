@@ -1,17 +1,19 @@
 # Building an edition
 
+[中文](../../zh/docs/build.md) | **English**
+
 1. **Stage** a clean system tree (never assemble into a working checkout):
 
    ```bash
-   dragzer-build staging -system ../system -ref <system-sha> -workspace /tmp/staging -force
+   dzb staging -system ../system -ref <system-sha> -workspace /tmp/staging -force
    ```
 
 2. **Assemble** plugins in edition order. Test jobs pass `-include-tests`;
    production/release assembly omits it.
 
    ```bash
-   dragzer-build assemble -workspace /tmp/staging -repo dragzer/notice -ref <sha> -force
-   dragzer-build assemble -workspace /tmp/staging -dir ../member -include-tests -force
+   dzb assemble -workspace /tmp/staging -repo dragzer/notice -ref <sha> -force
+   dzb assemble -workspace /tmp/staging -dir ../member -include-tests -force
    ```
 
    A fresh staging tree per build prevents orphan files from deleted pages or
@@ -29,7 +31,7 @@
 4. **Frontend**: `cd staging/frontend/admin && pnpm install --frozen-lockfile`,
    then `pnpm run typecheck`, tests and `pnpm build`.
 
-5. **OpenAPI**: `dragzer-build gen-openapi -workspace /tmp/staging -edition <name> -golden-dir golden/openapi`.
+5. **OpenAPI**: `dzb gen-openapi -workspace /tmp/staging -edition <name> -golden-dir golden/openapi`.
    Never compare the assembled tree against `system/api/openapi/openapi.json`.
 
 6. **Binaries / images**: `targets/backend/admin-api/build.sh` and
@@ -40,12 +42,12 @@
 
 ## Dependencies
 
-`dragzer-build lock` is the only command that writes `release.lock.json`: it
+`dzb lock` is the only command that writes `release.lock.json`: it
 assembles at pinned refs, runs `go get`, then settles the staging tree through
-the same `SettleDeps` path as `dragzer-build settle -workspace <staging>`
+the same `SettleDeps` path as `dzb settle -workspace <staging>`
 (`go mod tidy` + `pnpm install --lockfile-only`), and records the resulting
 `go.mod`/`go.sum`/`pnpm-lock.yaml` SHA-256 hashes.
 
 Release builds never rewrite the lock. They assemble the locked refs, run
-`dragzer-build settle -workspace <staging>` once, and then fail on any drift
-with `dragzer-build doctor -lock release.lock.json -workspace <staging>`.
+`dzb settle -workspace <staging>` once, and then fail on any drift
+with `dzb doctor -lock release.lock.json -workspace <staging>`.

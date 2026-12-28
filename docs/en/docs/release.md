@@ -1,8 +1,10 @@
 # Release process
 
+[中文](../../zh/docs/release.md) | **English**
+
 1. Update `editions/<edition>.yaml` refs (tags are allowed for humans; the lock
    records commit SHAs).
-2. Run `dragzer-build lock -edition editions/<edition>.yaml -system-dir <system>
+2. Run `dzb lock -edition editions/<edition>.yaml -system-dir <system>
    -out release.lock.json -update` and commit `release.lock.json` with the tag.
 3. Commit `release.lock.json` and push a `v*` tag. The Release workflow can
    also be dispatched manually against an already-pushed `v*` tag
@@ -11,7 +13,7 @@
 4. `release.yml`:
    - verifies every lock ref is a full commit SHA and matches the edition;
    - stages `system` at the locked commit, assembles locked plugins, runs
-     `dragzer-build settle`, verifies dependency hashes, runs tests and the
+     `dzb settle`, verifies dependency hashes, runs tests and the
      edition OpenAPI golden check;
    - builds `admin-api`/`jobs-runner` from one staging tree, builds images and
      records their image refs / digests (`dist/artifacts/images.json`), and

@@ -1,5 +1,7 @@
 # Cross-repository runbook
 
+[中文](../../zh/docs/runbook.md) | **English**
+
 ## Required CI checks (branch protection on `main`)
 
 Configure these required status checks for each repository:
@@ -29,7 +31,7 @@ merging. Release tags (`v*`) are pushed from `main` only after the full
 
 1. Bump plugin refs in `editions/<edition>.yaml` if needed and run:
    ```bash
-   dragzer-build lock -edition editions/full.yaml -system-dir ../system \
+   dzb lock -edition editions/full.yaml -system-dir ../system \
      -plugin-dir notice=../notice -plugin-dir member=../member \
      -out release.lock.json -update
    ```

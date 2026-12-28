@@ -1,5 +1,7 @@
 # Deploying an assembled build
 
+[中文](../../zh/docs/deploy.md) | **English**
+
 All business Docker images use the assembled staging root as build context:
 
 ```bash
@@ -20,4 +22,4 @@ k3s: `deploy/k3s/` contains manifests, config and `build-and-push.sh` /
 server. `deploy/db/postgres-init.sql` creates the three RLS roles and grants.
 
 The deploy bundle (`bundle/pack.sh`) contains `deploy/`, `targets/`,
-`backend/migrations/` and the `dragzer-build` binary — no secrets.
+`backend/migrations/` and the `dzb` binary — no secrets.

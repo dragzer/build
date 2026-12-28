@@ -1,9 +1,11 @@
 # Edition OpenAPI goldens
 
+[中文](../../../zh/golden/openapi/README.md) | **English**
+
 `<edition>.json` files are generated from an assembled staging tree:
 
 ```bash
-dragzer-build gen-openapi -workspace <staging> -edition <edition> \
+dzb gen-openapi -workspace <staging> -edition <edition> \
   -golden-dir golden/openapi -update-golden
 ```
 

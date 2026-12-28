@@ -1,5 +1,7 @@
 # Secrets checklist
 
+[中文](../../zh/docs/secrets.md) | **English**
+
 Never commit secrets. Local development defaults live in `etc/*.yaml` and
 `deploy/db/postgres-init.sql`; production must override every one of them in
 `deploy/.env.prod` (gitignored, see `deploy/.env.prod.example`).

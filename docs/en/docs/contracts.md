@@ -1,5 +1,7 @@
 # Plugin repository contract (summary)
 
+[中文](../../zh/docs/contracts.md) | **English**
+
 ```
 plugin-repo/
 ├─ manifest.json            # manifestSchemaVersion, id, name, version, dependsOn,
@@ -17,7 +19,7 @@ plugin-repo/
 └─ .github/workflows/ci.yml # calls dragzer/build/.github/workflows/plugin-ci.yml@<sha>
 ```
 
-Rules enforced by `dragzer-build validate`:
+Rules enforced by `dzb validate`:
 
 - manifest strict JSON (unknown fields rejected) + schema version + engine
   range against the target system's `engine.json`;

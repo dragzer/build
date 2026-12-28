@@ -1,5 +1,7 @@
 # Edition OpenAPI golden SOP
 
+[中文](../../zh/docs/golden-sop.md) | **English**
+
 Golden files live in `golden/openapi/<edition>.json` and are the source of
 truth for the assembled API surface of each edition.
 
@@ -8,7 +10,7 @@ truth for the assembled API surface of each edition.
   compared with `system/backend/api/openapi/openapi.json`.
 - Update flow for any route/handler/`page-map.json` change:
   1. Assemble the candidate code (plugin PR head / system PR head + lock refs).
-  2. Run `dragzer-build gen-openapi -workspace <staging> -edition <name>
+  2. Run `dzb gen-openapi -workspace <staging> -edition <name>
      -golden-dir golden/openapi -update-golden`.
   3. Open a build-repo PR containing only the golden update (reference the
      source commits and diff summary). Label it `do-not-release` if it lands
