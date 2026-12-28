@@ -208,6 +208,8 @@ jobs:
   upgrade:
     name: Upgrade (previous release DB -> current)
     runs-on: ubuntu-latest
+    env:
+      PREVIOUS_RELEASE: ${{ inputs.previous_release || 'v0.1.4' }}
     steps:
       - name: Checkout build
         uses: actions/checkout@v4
@@ -232,7 +234,6 @@ jobs:
         id: prev
         env:
           GH_TOKEN: ${{ github.token }}
-          PREVIOUS_RELEASE: ${{ inputs.previous_release || 'v0.1.4' }}
         run: |
           set -euo pipefail
           gh api "repos/${{ vars.DRAGZ_BUILD_REPO || 'dragzer/build' }}/contents/release.lock.json?ref=${PREVIOUS_RELEASE}" \
@@ -249,6 +250,31 @@ jobs:
           path: old-system
           token: ${{ github.token }}
 
+      - name: Checkout previous build
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.DRAGZ_BUILD_REPO || 'dragzer/build' }}
+          ref: ${{ env.PREVIOUS_RELEASE }}
+          path: old-build
+          token: ${{ github.token }}
+
+      - name: Download previous-release CLI
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          base="https://github.com/${{ vars.DRAGZ_BUILD_REPO || 'dragzer/build' }}/releases/download/${PREVIOUS_RELEASE}"
+          curl -fsSL "$base/SHA256SUMS" -o "$tmp/SHA256SUMS"
+          if grep -q ' dzb-linux-amd64$' "$tmp/SHA256SUMS"; then
+            name=dzb-linux-amd64
+          else
+            name=dragzer-build-linux-amd64
+          fi
+          curl -fsSL "$base/$name" -o "$tmp/$name"
+          (cd "$tmp" && grep " $name\$" SHA256SUMS | sha256sum -c -)
+          sudo install -m 0755 "$tmp/$name" /usr/local/bin/dzb-old
+          rm -rf "$tmp"
+          dzb-old version
+
       - name: Build CLI from this checkout
         working-directory: build
         run: go build -o /usr/local/bin/dzb ./cmd/dzb
@@ -258,5 +284,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          export BUILD_DIR="$PWD/build" SYSTEM_DIR="$PWD/system" OLD_SYSTEM_DIR="$PWD/old-system" OLD_LOCK="$PWD/old-lock.json" DZB_BIN=/usr/local/bin/dzb
+          export BUILD_DIR="$PWD/build" SYSTEM_DIR="$PWD/system" OLD_SYSTEM_DIR="$PWD/old-system" OLD_BUILD_DIR="$PWD/old-build" OLD_LOCK="$PWD/old-lock.json" DZB_BIN=/usr/local/bin/dzb DZB_OLD_BIN=/usr/local/bin/dzb-old
           bash build/scripts/upgrade-smoke.sh

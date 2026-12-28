@@ -3,21 +3,25 @@
 # database, seed data, then replace only admin-api/jobs-runner with the new
 # full edition binaries against the same database.
 #
-# OLD_SYSTEM_DIR must be a checkout of the previous release's system commit.
+# OLD_SYSTEM_DIR must be a checkout of the previous release's system commit, and
+# OLD_BUILD_DIR the build checkout of that same release (its CLI and Dockerfiles
+# match the old tree layout, backend/ before v0.1.5 and server/ from v0.1.5 on).
 # Releases up to v0.1.3 are pre-plugin-extraction trees that still bundle
-# notice/member under server/plugins, so their images build straight from that
-# checkout. From v0.1.4 on the system tree no longer carries plugin sources, so
-# the previous release's staging is assembled from OLD_SYSTEM_DIR plus the
-# plugin pins in OLD_LOCK (that release's release.lock.json). The new system +
-# plugins are staged from SYSTEM_DIR and editions/full.yaml.
+# notice/member under {backend,server}/plugins, so their images build straight
+# from that checkout. From v0.1.4 on the system tree no longer carries plugin
+# sources, so the previous release's staging is assembled from OLD_SYSTEM_DIR
+# plus the plugin pins in OLD_LOCK (that release's release.lock.json). The new
+# system + plugins are staged from SYSTEM_DIR and editions/full.yaml.
 set -Eeuo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD_DIR="${BUILD_DIR:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 SYSTEM_DIR="${SYSTEM_DIR:-$(cd "$BUILD_DIR/.." && pwd)/system}"
 OLD_SYSTEM_DIR="${OLD_SYSTEM_DIR:?set OLD_SYSTEM_DIR to the previous release system checkout}"
+OLD_BUILD_DIR="${OLD_BUILD_DIR:?set OLD_BUILD_DIR to the previous release build checkout}"
 OLD_LOCK="${OLD_LOCK:-}"
 DZB_BIN="${DZB_BIN:-dzb}"
+DZB_OLD_BIN="${DZB_OLD_BIN:-$DZB_BIN}"
 PROJECT="${SMOKE_PROJECT:-dragz-upgrade-smoke}"
 API_PORT="${SMOKE_API_PORT:-25280}"
 WORK="$(mktemp -d)"
@@ -34,50 +38,65 @@ cleanup() {
 }
 trap cleanup EXIT
 
-[ -d "$SYSTEM_DIR/server" ] || fail "SYSTEM_DIR=$SYSTEM_DIR does not look like a system checkout"
-[ -d "$OLD_SYSTEM_DIR/server" ] || fail "OLD_SYSTEM_DIR=$OLD_SYSTEM_DIR does not look like a system checkout"
+system_layout() {
+  if [ -d "$1/server" ]; then
+    echo server
+  elif [ -d "$1/backend" ]; then
+    echo backend
+  else
+    return 1
+  fi
+}
+
+NEW_LAYOUT="$(system_layout "$SYSTEM_DIR")" || fail "SYSTEM_DIR=$SYSTEM_DIR does not look like a system checkout"
+[ "$NEW_LAYOUT" = "server" ] || fail "current SYSTEM_DIR must use server/ layout (got $NEW_LAYOUT)"
+OLD_LAYOUT="$(system_layout "$OLD_SYSTEM_DIR")" || fail "OLD_SYSTEM_DIR=$OLD_SYSTEM_DIR does not look like a system checkout"
+[ -d "$OLD_BUILD_DIR/targets" ] || fail "OLD_BUILD_DIR=$OLD_BUILD_DIR does not look like a build checkout"
+[ -d "$OLD_BUILD_DIR/targets/$OLD_LAYOUT" ] || fail "OLD_BUILD_DIR=$OLD_BUILD_DIR is missing targets/$OLD_LAYOUT"
 command -v "$DZB_BIN" >/dev/null 2>&1 || fail "dzb binary not found (set DZB_BIN)"
+command -v "$DZB_OLD_BIN" >/dev/null 2>&1 || fail "previous-release CLI not found (set DZB_OLD_BIN)"
 
 assemble_edition() {
-  local system="$1" ws="$2" edition="$3" label="$4"
+  local system="$1" ws="$2" edition="$3" label="$4" cli="$5" build_dir="$6"
   rm -rf "$ws"
-  "$DZB_BIN" staging -system "$system" -workspace "$ws" -force >/dev/null
+  "$cli" staging -system "$system" -workspace "$ws" -build-dir "$build_dir" -force >/dev/null
   python3 - "$edition" <<'PY' | while read -r id repo ref; do
 import sys, yaml
 doc = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
 for p in doc.get("plugins") or []:
     print(p["id"], p["repo"], p["ref"])
 PY
-    "$DZB_BIN" assemble -workspace "$ws" -repo "$repo" -ref "$ref" -force >/dev/null
+    "$cli" assemble -workspace "$ws" -repo "$repo" -ref "$ref" -build-dir "$build_dir" -force >/dev/null
   done
   ok "assembled $label"
 }
 
 assemble_from_lock() {
-  local system="$1" ws="$2" lock="$3" label="$4"
+  local system="$1" ws="$2" lock="$3" label="$4" cli="$5" build_dir="$6"
   rm -rf "$ws"
-  "$DZB_BIN" staging -system "$system" -workspace "$ws" -force >/dev/null
+  "$cli" staging -system "$system" -workspace "$ws" -build-dir "$build_dir" -force >/dev/null
   python3 - "$lock" <<'PY' | while read -r id repo ref; do
 import json, sys
 doc = json.load(open(sys.argv[1], encoding="utf-8"))
 for p in doc.get("plugins") or []:
     print(p["id"], p["repo"], p["ref"])
 PY
-    "$DZB_BIN" assemble -workspace "$ws" -repo "$repo" -ref "$ref" -force >/dev/null
+    "$cli" assemble -workspace "$ws" -repo "$repo" -ref "$ref" -build-dir "$build_dir" -force >/dev/null
   done
   ok "assembled $label"
 }
 
 # Releases up to v0.1.3 bundle the plugin sources in the system tree.
 old_tree_bundles_plugins() {
-  [ -d "$OLD_SYSTEM_DIR/server/plugins/notice" ] && [ -d "$OLD_SYSTEM_DIR/server/plugins/member" ]
+  local plugins_dir="$OLD_SYSTEM_DIR/$OLD_LAYOUT/plugins"
+  [ -d "$plugins_dir/notice" ] && [ -d "$plugins_dir/member" ]
 }
 
 build_images() {
-  local label="$1" context="$2"
-  docker build -q -f "$BUILD_DIR/targets/postgres/Dockerfile.postgres" -t "dragz-postgres:$label" "$context" >/dev/null
-  docker build -q -f "$BUILD_DIR/targets/server/admin-api/Dockerfile" -t "dragz-admin-api:$label" "$context" >/dev/null
-  docker build -q -f "$BUILD_DIR/targets/server/jobs-runner/Dockerfile" -t "dragz-jobs-runner:$label" "$context" >/dev/null
+  local label="$1" context="$2" targets="$3" layout="$4"
+  docker build -q -f "$targets/postgres/Dockerfile.postgres" -t "dragz-postgres:$label" "$context" >/dev/null
+  docker build -q -f "$targets/$layout/admin-api/Dockerfile" -t "dragz-admin-api:$label" "$context" >/dev/null
+  docker build -q -f "$targets/$layout/jobs-runner/Dockerfile" -t "dragz-jobs-runner:$label" "$context" >/dev/null
   ok "built $label images"
 }
 
@@ -90,17 +109,17 @@ use_label() {
 NEW_WS="$WORK/new-full"
 if old_tree_bundles_plugins; then
   log "building previous-release images from bundled tree $OLD_SYSTEM_DIR"
-  build_images old "$OLD_SYSTEM_DIR"
+  build_images old "$OLD_SYSTEM_DIR" "$OLD_BUILD_DIR/targets" "$OLD_LAYOUT"
 else
   [ -n "$OLD_LOCK" ] && [ -f "$OLD_LOCK" ] || fail "OLD_LOCK must point at the previous release's release.lock.json (system tree no longer bundles plugins)"
   OLD_WS="$WORK/old-full"
-  log "assembling previous-release staging from $OLD_SYSTEM_DIR + $OLD_LOCK"
-  assemble_from_lock "$OLD_SYSTEM_DIR" "$OLD_WS" "$OLD_LOCK" "previous-release full staging"
-  build_images old "$OLD_WS"
+  log "assembling previous-release staging from $OLD_SYSTEM_DIR + $OLD_LOCK (layout: $OLD_LAYOUT)"
+  assemble_from_lock "$OLD_SYSTEM_DIR" "$OLD_WS" "$OLD_LOCK" "previous-release full staging" "$DZB_OLD_BIN" "$OLD_BUILD_DIR"
+  build_images old "$OLD_WS" "$OLD_BUILD_DIR/targets" "$OLD_LAYOUT"
 fi
 log "building new full-edition staging and images"
-assemble_edition "$SYSTEM_DIR" "$NEW_WS" "$BUILD_DIR/editions/full.yaml" "new full staging"
-build_images new "$NEW_WS"
+assemble_edition "$SYSTEM_DIR" "$NEW_WS" "$BUILD_DIR/editions/full.yaml" "new full staging" "$DZB_BIN" "$BUILD_DIR"
+build_images new "$NEW_WS" "$BUILD_DIR/targets" "$NEW_LAYOUT"
 
 SMOKE_WORKSPACE="$NEW_WS"
 docker tag dragz-postgres:old dragz-postgres:local
