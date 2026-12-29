@@ -123,6 +123,10 @@
     "message": "Authentication & Session Security",
     "description": "The label for the doc item '认证与会话安全' in sidebar 'architecture', linking to the doc architecture/auth-session"
   },
+  "sidebar.architecture.doc.OAuth2 授权服务": {
+    "message": "OAuth2 Authorization Service",
+    "description": "The label for the doc item 'OAuth2 授权服务' in sidebar 'architecture', linking to the doc architecture/oauth2"
+  },
   "sidebar.architecture.doc.RBAC 与数据权限": {
     "message": "RBAC & Data Scope",
     "description": "The label for the doc item 'RBAC 与数据权限' in sidebar 'architecture', linking to the doc architecture/rbac-datascope"

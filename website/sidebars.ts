@@ -68,6 +68,7 @@ const sidebars: SidebarsConfig = {
         doc('architecture/kernel-plugin', '内核与插件运行时'),
         doc('architecture/request-pipeline', '请求处理链与事务'),
         doc('architecture/auth-session', '认证与会话安全'),
+        doc('architecture/oauth2', 'OAuth2 授权服务'),
         doc('architecture/rbac-datascope', 'RBAC 与数据权限'),
         doc('architecture/multi-tenant', '多租户与 SaaS 架构'),
       ],
