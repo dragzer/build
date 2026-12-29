@@ -8,7 +8,9 @@ rem
 rem   dev.bat                          auto-assemble all sibling plugin repos
 rem                                    (system/server + notice/server + member/server ...)
 rem                                    and restart air + Vite; devsync mirrors edits
-rem                                    in those original trees into staging live
+rem                                    in system/server, system/admin/src and the
+rem                                    plugin server trees into staging live (assemble-
+rem                                    patched files still need a dev.bat re-run)
 rem   dev.bat --raw                    use the sibling system checkout only (no staging)
 rem   dev.bat --edition full           assemble the plugins listed in editions/<name>.yaml
 rem   dev.bat --plugins notice,member  assemble the listed plugins

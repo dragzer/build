@@ -1,14 +1,17 @@
 // Command devsync mirrors edits made in the sibling source repositories
-// (system/server, <plugin>/server) into the assembled dev staging tree so
-// Windows-native air, which watches the staging tree, rebuilds immediately.
+// (system/server, system/admin/src, <plugin>/server) into the assembled dev
+// staging tree so Windows-native air and the Vite dev server — which both run
+// against the staging copy — rebuild or hot-reload immediately.
 //
 // It is started by deploy/dev.bat in staging (multi-plugin) mode. In --raw
-// mode air watches ../system directly and devsync is not needed.
+// mode air and Vite watch ../system directly and devsync is not needed.
 //
-// Only server/ trees are mirrored. Frontend assets, manifest.json, go.mod,
-// go.sum, plugins/all/all.go and the backend i18n locale packs are produced or
-// patched by dzb assemble/settle and must be refreshed by re-running dev.bat
-// when they change.
+// Mirrored trees: each server/ tree plus system/admin/src. Files that dzb
+// assemble/settle produces or patches in the staging tree are skipped so a raw
+// copy never wipes the injected plugin metadata: manifest.json, go.mod,
+// go.sum, plugins/all/all.go, the backend i18n locale packs, and on the
+// frontend the page-map files, the plugin UI registry and the admin locale
+// packs. Editing one of those still requires re-running dev.bat.
 package main
 
 import (
@@ -103,6 +106,12 @@ func buildMappings(root, staging string, plugins []string) ([]*mapping, error) {
 		add(filepath.Join(systemServer, "plugins", "system"),
 			filepath.Join(staging, "server", "plugins", "system"), skipPluginServer)
 	}
+	// Mirror the host admin frontend so Vite HMR picks up edits made in
+	// system/admin/src while dev.bat serves the staging copy.
+	systemAdmin := filepath.Join(root, "system", "admin", "src")
+	if isDir(systemAdmin) {
+		add(systemAdmin, filepath.Join(staging, "admin", "src"), skipHostAdmin)
+	}
 	for _, id := range plugins {
 		src := filepath.Join(root, id, "server")
 		if !isDir(src) {
@@ -147,6 +156,26 @@ func skipHostServer(rel string, isDir bool) bool {
 		return true
 	}
 	return strings.HasPrefix(rel, "plugins/") && rel != "plugins/system"
+}
+
+// skipHostAdmin excludes the admin/src files that dzb assemble patches in
+// place (page-map entries, plugin UI registry, merged locale fragments); a raw
+// copy from the system checkout would wipe the injected plugin frontend
+// registrations. Plugin-owned page/shared trees exist only in the staging copy
+// and are never touched because devsync only writes files it owns.
+func skipHostAdmin(rel string, isDir bool) bool {
+	if skipHidden(rel, isDir) {
+		return true
+	}
+	switch filepath.ToSlash(rel) {
+	case "router/page-map.tsx",
+		"router/page-map.test.tsx",
+		"plugins/registry.tsx",
+		"locales/en.json",
+		"locales/zh.json":
+		return true
+	}
+	return false
 }
 
 // skipPluginServer excludes the generated plugin manifest (dzb assemble
