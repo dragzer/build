@@ -10,7 +10,7 @@ Configure these required status checks for each repository:
 | --- | --- |
 | `dragzer/system` | `Backend (Go)`, `Tenant isolation (real PostgreSQL)`, `Frontend (admin)`, `Docs (Docusaurus)` |
 | `dragzer/build` | `Edition core`, `Edition standard`, `Edition full`, `Lifecycle (full -> core -> full, plugin RLS)`, `Upgrade (previous release DB -> current)` |
-| `dragzer/notice` / `dragzer/member` | `Plugin <id> (reusable workflow)` |
+| `dragzer/notice` / `dragzer/member` / `dragzer/social` | `Plugin <id> (reusable workflow)` |
 
 Keep `main` protected against force pushes and require a pull request before
 merging. Release tags (`v*`) are pushed from `main` only after the full

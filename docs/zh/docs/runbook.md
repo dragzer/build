@@ -10,7 +10,7 @@
 | --- | --- |
 | `dragzer/system` | `Backend (Go)`、`Tenant isolation (real PostgreSQL)`、`Frontend (admin)`、`Docs (Docusaurus)` |
 | `dragzer/build` | `Edition core`、`Edition standard`、`Edition full`、`Lifecycle (full -> core -> full, plugin RLS)`、`Upgrade (previous release DB -> current)` |
-| `dragzer/notice` / `dragzer/member` | `Plugin <id> (reusable workflow)` |
+| `dragzer/notice` / `dragzer/member` / `dragzer/social` | `Plugin <id> (reusable workflow)` |
 
 保护 `main` 禁止强制推送，并要求先提交拉取请求再合并。只有在完整的 `Integration` 矩阵全绿之后，才从 `main` 推送发布 tag（`v*`）。
 

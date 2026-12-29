@@ -3,7 +3,7 @@
 [中文](../zh/README.md) | **English**
 
 Standalone build, assembly and release tooling for the dragzer repository family
-(`dragzer/system`, `dragzer/notice`, `dragzer/member`). It is an independent Go
+(`dragzer/system`, `dragzer/notice`, `dragzer/member`, `dragzer/social`). It is an independent Go
 module (`github.com/dragzer/build`) and never imports the host module: it talks
 to a system checkout through files (`server/contracts/*.json`,
 `server/plugins/all/all.go`, `admin/src/router/page-map.tsx`, ...).

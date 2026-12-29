@@ -37,4 +37,5 @@ var AllowedImportPrefixes = []string{
 	"dragz-admin/server/migrations",
 	"dragz-admin/server/platform/eventbus",
 	"dragz-admin/server/platform/httpx",
+	"dragz-admin/server/platform/oauth",
 }

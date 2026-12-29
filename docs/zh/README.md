@@ -2,7 +2,7 @@
 
 [English](../en/README.md) | **中文**
 
-面向 dragzer 仓库家族（`dragzer/system`、`dragzer/notice`、`dragzer/member`）的独立构建、装配与发布工具。它是一个独立的 Go 模块（`github.com/dragzer/build`），从不 import 宿主模块：只通过文件与 system 检出交互（`server/contracts/*.json`、`server/plugins/all/all.go`、`admin/src/router/page-map.tsx` 等）。
+面向 dragzer 仓库家族（`dragzer/system`、`dragzer/notice`、`dragzer/member`、`dragzer/social`）的独立构建、装配与发布工具。它是一个独立的 Go 模块（`github.com/dragzer/build`），从不 import 宿主模块：只通过文件与 system 检出交互（`server/contracts/*.json`、`server/plugins/all/all.go`、`admin/src/router/page-map.tsx` 等）。
 
 ## 目录结构
 
