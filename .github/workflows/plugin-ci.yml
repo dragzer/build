@@ -152,6 +152,7 @@ jobs:
           go build ./...
           go vet ./...
           go test -race ./plugins/${PLUGIN_ID}/...
+          go test ./internal/menuperm -run TestLocaleCoverage
 
       - name: Frontend typecheck and plugin tests
         working-directory: staging/admin
@@ -159,6 +160,7 @@ jobs:
           set -euo pipefail
           pnpm install --frozen-lockfile
           pnpm run typecheck
+          pnpm run check:i18n
           pnpm exec vitest run src/pages src/plugins
 
       - name: Check deploy/run.sh syntax

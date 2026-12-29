@@ -134,6 +134,7 @@ jobs:
           set -euo pipefail
           pnpm install --frozen-lockfile
           pnpm run typecheck
+          pnpm run check:i18n
           pnpm exec vitest run
           pnpm build
 
