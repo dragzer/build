@@ -1,8 +1,11 @@
 @echo off
 setlocal EnableDelayedExpansion
 title Dragz - dev (Windows air + Vite)
-rem Start postgres + redis in WSL Docker, render host configs from deploy/.env,
-rem then run admin-api and jobs-runner natively on Windows under air plus the
+rem Everything below runs as a Windows host process (scripts\dev.ps1): infra
+rem start, migrations, plugin enabling and host-config rendering. Only the
+rem postgres/redis containers themselves live in WSL Docker (the Docker Engine
+rem is there); dev.ps1 shells into `wsl docker` for those calls only.
+rem admin-api and jobs-runner run natively on Windows under air plus the
 rem Vite dev server: WorkBuddy / IDE edits on the Windows tree are watched directly.
 rem
 rem   dev.bat                          auto-assemble all sibling plugin repos
@@ -131,25 +134,20 @@ if defined PLUGINS (
         goto :fail
     )
     set "STACK_WIN=!STAGING!"
-    for /f "usebackq delims=" %%U in (`wsl wslpath -u "!STACK_WIN!"`) do set "STACK_POSIX=%%U"
     > "%~dp0.dev-enabled-plugins" echo !PLUGINS!
     set "DEVSYNC_PLUGINS=!PLUGINS!"
 ) else (
     if exist "%~dp0.dev-enabled-plugins" del /q "%~dp0.dev-enabled-plugins" >nul 2>&1
     set "STACK_WIN=%ROOT_DIR%\system"
-    for /f "usebackq delims=" %%U in (`wsl wslpath -u "!STACK_WIN!"`) do set "STACK_POSIX=%%U"
     set "DEVSYNC_PLUGINS="
 )
 
-rem Pass the POSIX stack path to dev.sh via the environment (no state file).
-set "STACK_ROOT=!STACK_POSIX!"
-set "WSLENV=STACK_ROOT"
-pushd "%~dp0scripts"
-wsl bash ./dev.sh !PASS_ARGS!
+rem Windows-host orchestration (dev.ps1); the POSIX stack path is derived
+rem inside dev.ps1 only where a docker call needs it.
+set "STACK_ROOT=!STACK_WIN!"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\dev.ps1" !PASS_ARGS!
 set "RC=%ERRORLEVEL%"
-popd
 set "STACK_ROOT="
-set "WSLENV="
 if not "%RC%"=="0" goto :fail
 
 set "PATH=%USERPROFILE%\go\bin;%PATH%"
@@ -255,10 +253,8 @@ if exist "%ROOT_DIR%\system\server\.dev-local" rmdir /s /q "%ROOT_DIR%\system\se
 for /d %%S in ("%BUILD_DIR%\.dev-staging\*") do (
     if exist "%%S\server\.dev-local" rmdir /s /q "%%S\server\.dev-local" >nul 2>&1
 )
-pushd "%~dp0scripts"
-wsl bash ./dev.sh --down
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\dev.ps1" --down
 set "RC=%ERRORLEVEL%"
-popd
 if not "%RC%"=="0" goto :fail
 echo Dev stack stopped ^(infra, air and Vite^).
 exit /b 0

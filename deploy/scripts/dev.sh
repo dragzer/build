@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 # Start local dev infrastructure (postgres + redis) in Docker and render
-# Windows-host runtime configs for air (launched by deploy/dev.bat).
+# Windows-host runtime configs for air.
+#
+# Windows no longer calls this script: deploy/dev.bat drives scripts/dev.ps1,
+# which runs every step as a Windows host process and only shells into
+# `wsl docker` for the container calls. dev.sh remains for manual runs from
+# inside WSL and for CI.
 #
 #   bash deploy/scripts/dev.sh              # infra + migrate + render host configs
 #   bash deploy/scripts/dev.sh --down       # stop infra and remove rendered configs
