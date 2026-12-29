@@ -14,6 +14,9 @@ import (
 type NewPluginOptions struct {
 	ID            string
 	Name          string
+	NameEN        string
+	Description   string
+	DescriptionEN string
 	Dir           string
 	WithFrontend  bool
 	WithMigration bool
@@ -31,8 +34,20 @@ func NewPlugin(opts NewPluginOptions) (string, error) {
 	if name == "" {
 		name = titleFromID(id)
 	}
+	nameEN := strings.TrimSpace(opts.NameEN)
+	if nameEN == "" {
+		nameEN = titleFromID(id)
+	}
+	description := strings.TrimSpace(opts.Description)
+	if description == "" {
+		description = name + " plugin"
+	}
+	descriptionEN := strings.TrimSpace(opts.DescriptionEN)
+	if descriptionEN == "" {
+		descriptionEN = nameEN + " plugin"
+	}
 	if opts.InHost {
-		return newPluginInHost(opts, id, name)
+		return newPluginInHost(opts, id, name, nameEN, description, descriptionEN)
 	}
 	dir := strings.TrimSpace(opts.Dir)
 	if dir == "" {
@@ -59,8 +74,10 @@ func NewPlugin(opts NewPluginOptions) (string, error) {
 		ManifestSchemaVersion: 1,
 		ID:                    id,
 		Name:                  name,
+		NameEN:                nameEN,
 		Version:               "0.1.0",
-		Description:           name + " plugin",
+		Description:           description,
+		DescriptionEN:         descriptionEN,
 		DependsOn:             []string{"system"},
 		EngineRange:           DefaultEngineRange,
 		Components:            []string{component},
@@ -132,7 +149,7 @@ export function %s() {
 	return abs, nil
 }
 
-func newPluginInHost(opts NewPluginOptions, id, name string) (string, error) {
+func newPluginInHost(opts NewPluginOptions, id, name, nameEN, description, descriptionEN string) (string, error) {
 	backendRoot := opts.Host.BackendRoot
 	repoRoot := opts.Host.RepoRoot
 	if backendRoot == "" {
@@ -164,8 +181,10 @@ func newPluginInHost(opts NewPluginOptions, id, name string) (string, error) {
 		ManifestSchemaVersion: 1,
 		ID:                    id,
 		Name:                  name,
+		NameEN:                nameEN,
 		Version:               "0.1.0",
-		Description:           name + " plugin",
+		Description:           description,
+		DescriptionEN:         descriptionEN,
 		DependsOn:             []string{"system"},
 		EngineRange:           DefaultEngineRange,
 		Components:            []string{component},

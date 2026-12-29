@@ -316,7 +316,10 @@ func cmdPack(args []string) error {
 func cmdNewPlugin(args []string) error {
 	fs := newFlagSet("new-plugin")
 	id := fs.String("id", "", "plugin id (required), ^[a-z][a-z0-9]{2,15}$")
-	name := fs.String("name", "", "display name (default: derived from id)")
+	name := fs.String("name", "", "Chinese display name (default: derived from id)")
+	nameEN := fs.String("name-en", "", "English display name (default: derived from id)")
+	description := fs.String("description", "", "Chinese description (default: <name> plugin)")
+	descriptionEN := fs.String("description-en", "", "English description (default: <name-en> plugin)")
 	dir := fs.String("dir", "", "target directory for the independent plugin repository (default: ./<id>)")
 	withFrontend := fs.Bool("with-frontend", false, "scaffold admin page, page-map.json and locale fragments")
 	withMigration := fs.Bool("with-migration", false, "embed migrations/001_init.sql and implement Migrator")
@@ -339,6 +342,9 @@ func cmdNewPlugin(args []string) error {
 	created, err := pluginpkg.NewPlugin(pluginpkg.NewPluginOptions{
 		ID:            *id,
 		Name:          *name,
+		NameEN:        *nameEN,
+		Description:   *description,
+		DescriptionEN: *descriptionEN,
 		Dir:           *dir,
 		WithFrontend:  *withFrontend,
 		WithMigration: *withMigration,

@@ -13,12 +13,15 @@ import (
 
 func validBaseManifest() Manifest {
 	return Manifest{
-		ID:          "demo",
-		Name:        "Demo",
-		Version:     "0.1.0",
-		DependsOn:   []string{"system"},
-		EngineRange: ">=1.0.0 <2.0.0",
-		Components:  []string{"/demo/index"},
+		ID:            "demo",
+		Name:          "Demo",
+		NameEN:        "Demo",
+		Version:       "0.1.0",
+		Description:   "Demo plugin",
+		DescriptionEN: "Demo plugin",
+		DependsOn:     []string{"system"},
+		EngineRange:   ">=1.0.0 <2.0.0",
+		Components:    []string{"/demo/index"},
 	}
 }
 
@@ -39,6 +42,9 @@ func TestManifestDependencyValidation(t *testing.T) {
 		mutate func(*Manifest)
 		want   string
 	}{
+		{"missing nameEn", func(m *Manifest) { m.NameEN = " " }, "nameEn is required"},
+		{"missing description", func(m *Manifest) { m.Description = "" }, "description is required"},
+		{"missing descriptionEn", func(m *Manifest) { m.DescriptionEN = " " }, "descriptionEn is required"},
 		{"goRequire without version", func(m *Manifest) { m.GoRequires = []string{"github.com/foo/bar"} }, "invalid goRequires entry"},
 		{"goRequire non-semver", func(m *Manifest) { m.GoRequires = []string{"github.com/foo/bar@latest"} }, "goRequires"},
 		{"goRequire bad module", func(m *Manifest) { m.GoRequires = []string{"-evil/mod@v1.0.0"} }, "invalid goRequires module"},
@@ -219,12 +225,12 @@ func TestMergePackageDependenciesEmptyBlock(t *testing.T) {
 func TestAssembleRejectsNestedModuleFiles(t *testing.T) {
 	zipBody := buildRepoZip(t, "demo-main", map[string]string{
 		"manifest.json": `{
-  "id": "demo", "name": "Demo", "version": "0.1.0",
+  "id": "demo", "name": "Demo", "nameEn": "Demo", "description": "Demo plugin", "descriptionEn": "Demo plugin", "version": "0.1.0",
   "engineRange": ">=1.0.0 <2.0.0", "components": ["/demo/index"]
 }
 `,
-		"server/go.mod":                "module demo\n",
-		"server/plugin.go":             "package demo\n",
+		"server/go.mod":              "module demo\n",
+		"server/plugin.go":           "package demo\n",
 		"admin/pages/demo/index.tsx": "export function DemoPage() { return null }\n",
 	})
 	serveRepoZip(t, zipBody)
@@ -244,15 +250,15 @@ func TestAssembleRejectsNestedModuleFiles(t *testing.T) {
 
 func TestAssembleMissingThirdPartyDeps(t *testing.T) {
 	manifest := `{
-  "id": "demo", "name": "Demo", "version": "0.1.0",
+  "id": "demo", "name": "Demo", "nameEn": "Demo", "description": "Demo plugin", "descriptionEn": "Demo plugin", "version": "0.1.0",
   "engineRange": ">=1.0.0 <2.0.0", "components": ["/demo/index"],
   "goRequires": ["github.com/new/mod@v1.5.0"],
   "npmDependencies": {"some-lib": "^2.1.0"}
 }
 `
 	zipBody := buildRepoZip(t, "demo-main", map[string]string{
-		"manifest.json":                 manifest,
-		"server/plugin.go":             "package demo\n",
+		"manifest.json":              manifest,
+		"server/plugin.go":           "package demo\n",
 		"admin/pages/demo/index.tsx": "export function DemoPage() { return null }\n",
 	})
 	serveRepoZip(t, zipBody)
@@ -312,24 +318,24 @@ func TestAssembleMissingThirdPartyDeps(t *testing.T) {
 func TestAssembleWithDeps(t *testing.T) {
 	rootZip := buildRepoZip(t, "root-plugin-main", map[string]string{
 		"manifest.json": `{
-  "id": "root", "name": "Root", "version": "0.1.0",
+  "id": "root", "name": "Root", "nameEn": "Root", "description": "Root plugin", "descriptionEn": "Root plugin", "version": "0.1.0",
   "dependsOn": ["system", "dep"],
   "dependsOnRepos": {"dep": "acme/dep-plugin"},
   "engineRange": ">=1.0.0 <2.0.0", "components": ["/root/index"]
 }
 `,
-		"server/plugin.go":             "package root\n",
+		"server/plugin.go":           "package root\n",
 		"admin/pages/root/index.tsx": "export function RootPage() { return null }\n",
 		"admin/locales/en.json":      `{"pages":{"root":{"title":"Root"}}}` + "\n",
 	})
 	depZip := buildRepoZip(t, "dep-plugin-main", map[string]string{
 		"manifest.json": `{
-  "id": "dep", "name": "Dep", "version": "0.1.0",
+  "id": "dep", "name": "Dep", "nameEn": "Dep", "description": "Dep plugin", "descriptionEn": "Dep plugin", "version": "0.1.0",
   "dependsOn": ["system"],
   "engineRange": ">=1.0.0 <2.0.0", "components": ["/dep/index"]
 }
 `,
-		"server/plugin.go":            "package dep\n",
+		"server/plugin.go":          "package dep\n",
 		"admin/pages/dep/index.tsx": "export function DepPage() { return null }\n",
 		"admin/locales/en.json":     `{"pages":{"dep":{"title":"Dep"}}}` + "\n",
 	})
@@ -376,23 +382,23 @@ func TestAssembleWithDeps(t *testing.T) {
 func TestAssembleWithDepsSubdirAndCycle(t *testing.T) {
 	monoZip := buildRepoZip(t, "mono-main", map[string]string{
 		"plugins/dep/manifest.json": `{
-  "id": "dep", "name": "Dep", "version": "0.1.0",
+  "id": "dep", "name": "Dep", "nameEn": "Dep", "description": "Dep plugin", "descriptionEn": "Dep plugin", "version": "0.1.0",
   "dependsOn": ["system"],
   "engineRange": ">=1.0.0 <2.0.0", "components": ["/dep/index"]
 }
 `,
-		"plugins/dep/server/plugin.go":            "package dep\n",
+		"plugins/dep/server/plugin.go":          "package dep\n",
 		"plugins/dep/admin/pages/dep/index.tsx": "export function DepPage() { return null }\n",
 	})
 	rootZip := buildRepoZip(t, "root-main", map[string]string{
 		"manifest.json": `{
-  "id": "root", "name": "Root", "version": "0.1.0",
+  "id": "root", "name": "Root", "nameEn": "Root", "description": "Root plugin", "descriptionEn": "Root plugin", "version": "0.1.0",
   "dependsOn": ["system", "dep"],
   "dependsOnRepos": {"dep": "acme/mono#plugins/dep"},
   "engineRange": ">=1.0.0 <2.0.0", "components": ["/root/index"]
 }
 `,
-		"server/plugin.go":             "package root\n",
+		"server/plugin.go":           "package root\n",
 		"admin/pages/root/index.tsx": "export function RootPage() { return null }\n",
 	})
 	serveRepoMap(t, map[string][]byte{
@@ -410,7 +416,7 @@ func TestAssembleWithDepsSubdirAndCycle(t *testing.T) {
 	// Cycle: a → b → a must fail cleanly.
 	cycA := buildRepoZip(t, "a-main", map[string]string{
 		"manifest.json": `{
-  "id": "cyca", "name": "A", "version": "0.1.0",
+  "id": "cyca", "name": "A", "nameEn": "A", "description": "A plugin", "descriptionEn": "A plugin", "version": "0.1.0",
   "dependsOn": ["cycb"], "dependsOnRepos": {"cycb": "acme/cycb"},
   "engineRange": ">=1.0.0 <2.0.0", "components": ["/cyca/index"]
 }
@@ -419,7 +425,7 @@ func TestAssembleWithDepsSubdirAndCycle(t *testing.T) {
 	})
 	cycB := buildRepoZip(t, "b-main", map[string]string{
 		"manifest.json": `{
-  "id": "cycb", "name": "B", "version": "0.1.0",
+  "id": "cycb", "name": "B", "nameEn": "B", "description": "B plugin", "descriptionEn": "B plugin", "version": "0.1.0",
   "dependsOn": ["cyca"], "dependsOnRepos": {"cyca": "acme/cyca"},
   "engineRange": ">=1.0.0 <2.0.0", "components": ["/cycb/index"]
 }

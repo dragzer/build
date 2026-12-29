@@ -57,7 +57,7 @@ dzb gen-openapi -workspace /tmp/staging -edition full -golden-dir golden/openapi
 
 ## 关键契约
 
-- **Manifest**：插件仓根目录的 `manifest.json`，按目标 system 的 `server/contracts/plugin-manifest.schema.json` 与 `engine.json` 校验（绝不按 CLI 常量校验），拒绝未知字段。
+- **Manifest**：插件仓根目录的 `manifest.json`，按目标 system 的 `server/contracts/plugin-manifest.schema.json` 与 `engine.json` 校验（绝不按 CLI 常量校验），拒绝未知字段；名称与说明必须中英文齐全（`name`/`nameEn`、`description`/`descriptionEn`），`dzb assemble` 会写入宿主后端 locale 的 `plugin.<id>.name` / `plugin.<id>.desc`。
 - **前端布局**：`admin/pages/...`、`admin/shared/...`、`admin/locales/{zh,en}.json`、`admin/page-map.json`（旧单目标）或 `admin/` 下的同名路径；`admin/shared` 会复制到 `admin/src/plugins/<id>/shared/`。
 - **Staging 清单**：每次装配都会写入/更新 `<staging>/.dragz-assemble-manifest.json`，记录各插件写入的文件。
 - **Docker 上下文**：每个业务镜像都以装配后的 staging 根目录为构建上下文；Dockerfile 在 `deploy/docker/`，配置模板与 `nginx.conf` 由 `dzb staging/assemble -build-dir` 复制到 `<staging>/.build-assets/deploy/`，根 `.dockerignore` 复制为 `<staging>/.dockerignore`。

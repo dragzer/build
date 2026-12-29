@@ -33,6 +33,9 @@ func All() []plugin.Plugin {
 	mustWrite(t, filepath.Join(pluginDir, ManifestFileName), `{
   "id": "demo",
   "name": "Demo",
+  "nameEn": "Demo",
+  "description": "Demo plugin",
+  "descriptionEn": "Demo plugin",
   "version": "0.1.0",
   "dependsOn": ["system"],
   "engineRange": ">=1.0.0 <2.0.0",

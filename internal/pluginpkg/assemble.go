@@ -279,6 +279,12 @@ func assembleOne(opts AssembleOptions, st *assembleState) (AssembleResult, error
 			return AssembleResult{}, fmt.Errorf("assemble locales %s: %w", loc, err)
 		}
 	}
+	// Plugin center metadata is localized by the host backend translator via
+	// plugin.<id>.name / plugin.<id>.desc; write both languages from the
+	// manifest so English readers never fall back to the Chinese Meta text.
+	if err := mergePluginMetaLocale(opts.Host.BackendRoot, manifest); err != nil {
+		return AssembleResult{}, fmt.Errorf("assemble plugin meta locale: %w", err)
+	}
 
 	if !opts.SkipPatch {
 		if err := PatchAllGo(filepath.Join(opts.Host.BackendRoot, "plugins", "all", "all.go"), manifest.ID); err != nil {
@@ -384,6 +390,8 @@ func recordStagingPlugin(opts AssembleOptions, manifest Manifest, source, plugin
 		"admin/src/plugins/registry.tsx",
 		"admin/src/locales/en.json",
 		"admin/src/locales/zh.json",
+		"server/internal/pkg/i18n/locale/en.json",
+		"server/internal/pkg/i18n/locale/zh.json",
 	} {
 		if _, err := os.Stat(filepath.Join(opts.Host.RepoRoot, filepath.FromSlash(patched))); err == nil {
 			files = append(files, patched)

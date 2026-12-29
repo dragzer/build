@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 )
@@ -180,4 +181,101 @@ func componentToPageDir(component string) (string, error) {
 		parts = parts[:len(parts)-1]
 	}
 	return strings.Join(parts, "/"), nil
+}
+
+// mergePluginMetaLocale writes the plugin's display name and description into
+// the host backend locale packs as plugin.<id>.name / plugin.<id>.desc. The
+// plugin center reads those keys through the request-language translator, so
+// manifest name/nameEn and description/descriptionEn drive both languages.
+// Missing locale files are skipped (minimal test hosts); existing keys are
+// replaced in place to preserve the host file's key order and formatting.
+func mergePluginMetaLocale(hostBackendRoot string, manifest Manifest) error {
+	if strings.TrimSpace(hostBackendRoot) == "" {
+		return nil
+	}
+	localeDir := filepath.Join(hostBackendRoot, "internal", "pkg", "i18n", "locale")
+	prefix := "plugin." + manifest.ID + "."
+	for _, entry := range []struct {
+		file       string
+		name, desc string
+	}{
+		{"zh.json", manifest.Name, manifest.Description},
+		{"en.json", manifest.NameEN, manifest.DescriptionEN},
+	} {
+		path := filepath.Join(localeDir, entry.file)
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return err
+		}
+		var flat map[string]string
+		if err := json.Unmarshal(raw, &flat); err != nil {
+			return fmt.Errorf("parse %s: %w", path, err)
+		}
+		s := strings.ReplaceAll(string(raw), "\r\n", "\n")
+		if s, err = upsertFlatLocaleString(s, prefix+"name", entry.name); err != nil {
+			return fmt.Errorf("%s: %w", path, err)
+		}
+		if s, err = upsertFlatLocaleString(s, prefix+"desc", entry.desc); err != nil {
+			return fmt.Errorf("%s: %w", path, err)
+		}
+		if err := os.WriteFile(path, []byte(s), 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// upsertFlatLocaleString replaces one flat locale key in s, or appends it
+// before the closing brace of the root object. It keeps the surrounding lines
+// untouched so assembled hosts do not get a whole-file JSON reformat.
+func upsertFlatLocaleString(s, key, value string) (string, error) {
+	encodedKey, err := json.Marshal(key)
+	if err != nil {
+		return "", err
+	}
+	encodedVal, err := json.Marshal(value)
+	if err != nil {
+		return "", err
+	}
+	needle := string(encodedKey) + ":"
+	lines := strings.Split(s, "\n")
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if !strings.HasPrefix(trimmed, needle) {
+			continue
+		}
+		indent := line[:len(line)-len(strings.TrimLeft(line, " \t"))]
+		comma := ""
+		if strings.HasSuffix(trimmed, ",") {
+			comma = ","
+		}
+		lines[i] = indent + needle + " " + string(encodedVal) + comma
+		return strings.Join(lines, "\n"), nil
+	}
+	end := -1
+	for i := len(lines) - 1; i >= 0; i-- {
+		if strings.TrimSpace(lines[i]) == "}" {
+			end = i
+			break
+		}
+	}
+	if end < 0 {
+		return "", fmt.Errorf("cannot find closing brace")
+	}
+	for i := end - 1; i >= 0; i-- {
+		trimmed := strings.TrimSpace(lines[i])
+		if trimmed == "" {
+			continue
+		}
+		if !strings.HasSuffix(trimmed, ",") {
+			lines[i] += ","
+		}
+		break
+	}
+	newLine := "  " + needle + " " + string(encodedVal)
+	lines = append(lines[:end], append([]string{newLine}, lines[end:]...)...)
+	return strings.Join(lines, "\n"), nil
 }

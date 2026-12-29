@@ -31,7 +31,8 @@ func TestSatisfiesEngineRange(t *testing.T) {
 func TestManifestValidateRejectsBuiltin(t *testing.T) {
 	t.Parallel()
 	m := Manifest{
-		ID: "demo", Name: "Demo", Version: "0.1.0",
+		ID: "demo", Name: "Demo", NameEN: "Demo", Version: "0.1.0",
+		Description: "Demo plugin", DescriptionEN: "Demo plugin",
 		EngineRange: DefaultEngineRange,
 		Components:  []string{"/demo/index"},
 		Builtin:     true,

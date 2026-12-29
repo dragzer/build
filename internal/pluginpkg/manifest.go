@@ -27,12 +27,18 @@ func ValidID(id string) bool {
 // Manifest is the on-disk contract for an independently delivered plugin
 // package (manifest.json at the plugin repository root).
 type Manifest struct {
-	ManifestSchemaVersion int      `json:"manifestSchemaVersion,omitempty"`
-	ID                    string   `json:"id"`
-	Name                  string   `json:"name"`
-	Version               string   `json:"version"`
-	Description           string   `json:"description,omitempty"`
-	DependsOn             []string `json:"dependsOn,omitempty"`
+	ManifestSchemaVersion int    `json:"manifestSchemaVersion,omitempty"`
+	ID                    string `json:"id"`
+	Name                  string `json:"name"`
+	// NameEN is the English display name. The plugin center localizes its
+	// metadata through the host locale keys plugin.<id>.name / plugin.<id>.desc,
+	// which dzb assemble writes from Name/NameEN and Description/DescriptionEN.
+	NameEN      string `json:"nameEn"`
+	Version     string `json:"version"`
+	Description string `json:"description"`
+	// DescriptionEN is the English description.
+	DescriptionEN string   `json:"descriptionEn"`
+	DependsOn     []string `json:"dependsOn,omitempty"`
 	// DependsOnRepos maps a plugin id from DependsOn to the Git repository
 	// that delivers it (any host/organisation), optionally with "#subdir" for
 	// monorepos, e.g. "https://gitlab.com/acme/dragz-plugin-notice#plugins/notice".
@@ -158,6 +164,15 @@ func (m Manifest) ValidateAgainst(engine EngineContract) error {
 	}
 	if strings.TrimSpace(m.Name) == "" {
 		return fmt.Errorf("manifest: name is required")
+	}
+	if strings.TrimSpace(m.NameEN) == "" {
+		return fmt.Errorf("manifest: nameEn is required")
+	}
+	if strings.TrimSpace(m.Description) == "" {
+		return fmt.Errorf("manifest: description is required")
+	}
+	if strings.TrimSpace(m.DescriptionEN) == "" {
+		return fmt.Errorf("manifest: descriptionEn is required")
 	}
 	if err := validateSemver(m.Version); err != nil {
 		return fmt.Errorf("manifest: version: %w", err)

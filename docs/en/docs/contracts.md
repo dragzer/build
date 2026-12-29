@@ -4,8 +4,8 @@
 
 ```
 plugin-repo/
-├─ manifest.json            # manifestSchemaVersion, id, name, version, dependsOn,
-│                           # engineRange, components, frontends, goRequires, npmDependencies
+├─ manifest.json            # manifestSchemaVersion, id, name/nameEn, description/descriptionEn,
+│                           # version, dependsOn, engineRange, components, frontends, goRequires, npmDependencies
 ├─ server/                 # package <id>; no go.mod/go.sum/package.json/lockfiles
 │  ├─ plugin.go             # Meta.Version must equal manifest.version
 │  ├─ queries/ sqlc/ sqlc.yaml core-schema.sql   # plugin-owned sqlc (optional)
@@ -23,6 +23,10 @@ Rules enforced by `dzb validate`:
 
 - manifest strict JSON (unknown fields rejected) + schema version + engine
   range against the target system's `engine.json`;
+- plugin name and description must be bilingual: `name`/`description` in Chinese and
+  `nameEn`/`descriptionEn` in English, all four non-empty; `dzb assemble` writes them
+  into the host backend locale packs as `plugin.<id>.name` / `plugin.<id>.desc`, so the
+  plugin center renders them in the active language;
 - `components` and `frontends.admin.components` must agree when both present;
 - at least one declared target has components; target paths cannot escape
   (`..`, backslashes, drive letters, absolute paths for non-admin targets);

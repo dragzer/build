@@ -4,8 +4,8 @@
 
 ```
 plugin-repo/
-├─ manifest.json            # manifestSchemaVersion, id, name, version, dependsOn,
-│                           # engineRange, components, frontends, goRequires, npmDependencies
+├─ manifest.json            # manifestSchemaVersion, id, name/nameEn, description/descriptionEn,
+│                           # version, dependsOn, engineRange, components, frontends, goRequires, npmDependencies
 ├─ server/                 # package <id>；不得含 go.mod/go.sum/package.json/lockfile
 │  ├─ plugin.go             # Meta.Version 必须等于 manifest.version
 │  ├─ queries/ sqlc/ sqlc.yaml core-schema.sql   # 插件自有 sqlc（可选）
@@ -22,6 +22,7 @@ plugin-repo/
 由 `dzb validate` 强制执行的规则：
 
 - manifest 为严格 JSON（拒绝未知字段）+ schema 版本 + 引擎范围与目标 system 的 `engine.json` 匹配；
+- 插件名称与说明必须中英文齐全：`name`/`description` 为中文，`nameEn`/`descriptionEn` 为英文，四项均不能为空；`dzb assemble` 会把它们写入宿主后端 locale 的 `plugin.<id>.name` / `plugin.<id>.desc`，插件中心按当前语言显示；
 - 当 `components` 与 `frontends.admin.components` 同时存在时，两者必须一致；
 - 至少一个声明的目标包含 components；目标路径不得越界（`..`、反斜杠、盘符，非 admin 目标不得使用绝对路径）；
 - 后端 import 必须位于 `engine.json` 的 `allowedImportPrefixes` 范围内；第三方 Go import 必须在 `goRequires` 中声明；

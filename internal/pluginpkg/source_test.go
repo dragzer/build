@@ -276,6 +276,9 @@ func TestAssembleFromRepo(t *testing.T) {
 		"manifest.json": `{
   "id": "demo",
   "name": "Demo",
+  "nameEn": "Demo",
+  "description": "Demo plugin",
+  "descriptionEn": "Demo plugin",
   "version": "0.1.0",
   "dependsOn": ["system"],
   "engineRange": ">=1.0.0 <2.0.0",
@@ -338,6 +341,9 @@ func TestAssembleFromRepoSubdir(t *testing.T) {
 		"plugins/demo/manifest.json": `{
   "id": "demo",
   "name": "Demo",
+  "nameEn": "Demo",
+  "description": "Demo plugin",
+  "descriptionEn": "Demo plugin",
   "version": "0.1.0",
   "engineRange": ">=1.0.0 <2.0.0",
   "components": ["/demo/index"]
@@ -509,6 +515,9 @@ func TestDownloadRepoGitAndAssemble(t *testing.T) {
 	mustWrite(t, filepath.Join(src, "manifest.json"), `{
   "id": "notice",
   "name": "Notice",
+  "nameEn": "Notice",
+  "description": "Notice plugin",
+  "descriptionEn": "Notice plugin",
   "version": "0.1.0",
   "dependsOn": ["system"],
   "engineRange": ">=1.0.0 <2.0.0",
@@ -604,6 +613,9 @@ func newPluginHost(t *testing.T) testHost {
 	mustWrite(t, filepath.Join(pluginDir, ManifestFileName), `{
   "id": "demo",
   "name": "Demo",
+  "nameEn": "Demo",
+  "description": "Demo plugin",
+  "descriptionEn": "Demo plugin",
   "version": "0.1.0",
   "dependsOn": ["system"],
   "engineRange": ">=1.0.0 <2.0.0",

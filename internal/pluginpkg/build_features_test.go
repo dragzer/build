@@ -84,6 +84,16 @@ export const pluginUI = [
   "dependencies": {}
 }
 `)
+	writeFile(t, filepath.Join(root, "server", "internal", "pkg", "i18n", "locale", "en.json"), `{
+  "plugin.system.name": "System Core",
+  "plugin.system.desc": "Core platform"
+}
+`)
+	writeFile(t, filepath.Join(root, "server", "internal", "pkg", "i18n", "locale", "zh.json"), `{
+  "plugin.system.name": "系统核心",
+  "plugin.system.desc": "平台核心"
+}
+`)
 	return root
 }
 
@@ -94,6 +104,9 @@ func makePluginDir(t *testing.T, id string) string {
   "manifestSchemaVersion": 1,
   "id": "`+id+`",
   "name": "Demo",
+  "nameEn": "Demo",
+  "description": "Demo plugin",
+  "descriptionEn": "Demo plugin",
   "version": "0.1.0",
   "dependsOn": ["system"],
   "engineRange": ">=1.0.0 <2.0.0",
@@ -192,6 +205,24 @@ func TestAssembleFromLocalDirWithSharedAndTests(t *testing.T) {
 	}
 	if !foundShared {
 		t.Fatalf("staging manifest missing shared file: %v", sm.Plugins[0].Files)
+	}
+	// Manifest name/description (zh + en) are written into the host backend
+	// locale packs so the plugin center localizes its metadata.
+	for _, tc := range []struct{ file, name, desc string }{
+		{"zh.json", "Demo", "Demo plugin"},
+		{"en.json", "Demo", "Demo plugin"},
+	} {
+		raw, err := os.ReadFile(filepath.Join(system, "server", "internal", "pkg", "i18n", "locale", tc.file))
+		if err != nil {
+			t.Fatalf("read %s: %v", tc.file, err)
+		}
+		var flat map[string]string
+		if err := json.Unmarshal(raw, &flat); err != nil {
+			t.Fatalf("parse %s: %v\n%s", tc.file, err, raw)
+		}
+		if flat["plugin.demo.name"] != tc.name || flat["plugin.demo.desc"] != tc.desc {
+			t.Fatalf("%s plugin.demo entries = %q / %q, want %q / %q", tc.file, flat["plugin.demo.name"], flat["plugin.demo.desc"], tc.name, tc.desc)
+		}
 	}
 }
 
@@ -298,9 +329,35 @@ func TestNewPluginIndependentLayout(t *testing.T) {
 			t.Fatalf("missing %s: %v", rel, err)
 		}
 	}
+	manifest, err := LoadManifest(filepath.Join(dir, "manifest.json"))
+	if err != nil {
+		t.Fatalf("scaffolded manifest: %v", err)
+	}
+	if manifest.NameEN == "" || manifest.Description == "" || manifest.DescriptionEN == "" {
+		t.Fatalf("scaffolded manifest missing bilingual metadata: %+v", manifest)
+	}
 	// Second run into a non-empty dir fails.
 	if _, err := NewPlugin(NewPluginOptions{ID: "demo", Dir: dir}); err == nil {
 		t.Fatalf("want error for non-empty dir")
+	}
+}
+
+func TestUpsertFlatLocaleStringReplacesExistingKey(t *testing.T) {
+	in := "{\n  \"plugin.demo.name\": \"旧名称\",\n  \"plugin.demo.desc\": \"旧说明\",\n  \"other\": \"x\"\n}\n"
+	out, err := upsertFlatLocaleString(in, "plugin.demo.name", "New \"Name\"")
+	if err != nil {
+		t.Fatalf("upsert: %v", err)
+	}
+	want := "{\n  \"plugin.demo.name\": \"New \\\"Name\\\"\",\n  \"plugin.demo.desc\": \"旧说明\",\n  \"other\": \"x\"\n}\n"
+	if out != want {
+		t.Fatalf("upsert =\n%s\nwant\n%s", out, want)
+	}
+	var flat map[string]string
+	if err := json.Unmarshal([]byte(out), &flat); err != nil {
+		t.Fatalf("result is not valid JSON: %v", err)
+	}
+	if flat["plugin.demo.name"] != `New "Name"` {
+		t.Fatalf("value = %q", flat["plugin.demo.name"])
 	}
 }
 
