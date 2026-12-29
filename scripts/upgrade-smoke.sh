@@ -100,10 +100,22 @@ build_images() {
   ok "built $label images"
 }
 
+# The current build tree ships one server image for admin-api and jobs-runner
+# (deploy/docker/Dockerfile.server) and uses the stock postgres image.
+build_new_images() {
+  local label="$1" context="$2"
+  docker build -q -f "$BUILD_DIR/deploy/docker/Dockerfile.server" -t "dragz-admin-api:$label" "$context" >/dev/null
+  ok "built $label image"
+}
+
 use_label() {
   local label="$1"
   docker tag "dragz-admin-api:$label" "$PROJECT-admin-api"
-  docker tag "dragz-jobs-runner:$label" "$PROJECT-jobs-runner"
+  if docker image inspect "dragz-jobs-runner:$label" >/dev/null 2>&1; then
+    docker tag "dragz-jobs-runner:$label" "$PROJECT-jobs-runner"
+  else
+    docker tag "dragz-admin-api:$label" "$PROJECT-jobs-runner"
+  fi
 }
 
 NEW_WS="$WORK/new-full"
@@ -119,17 +131,16 @@ else
 fi
 log "building new full-edition staging and images"
 assemble_edition "$SYSTEM_DIR" "$NEW_WS" "$BUILD_DIR/editions/full.yaml" "new full staging" "$DZB_BIN" "$BUILD_DIR"
-build_images new "$NEW_WS" "$BUILD_DIR/targets" "$NEW_LAYOUT"
+build_new_images new "$NEW_WS"
 
 SMOKE_WORKSPACE="$NEW_WS"
-docker tag dragz-postgres:old dragz-postgres:local
 use_label old
 
 log "starting previous release stack"
 compose up -d --no-build postgres redis admin-api jobs-runner >/dev/null
 wait_ready
 
-TOKEN="$(unlock_admin 'DragzDev2026!')"
+TOKEN="$(unlock_admin 'Dragz123')"
 log "previous release: enabling plugins and seeding data"
 enable_plugin "$TOKEN" notice
 enable_plugin "$TOKEN" member

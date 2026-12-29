@@ -1,0 +1,23 @@
+# Non-secret runtime environment shared by admin-api and jobs-runner.
+# Every value is expanded into the baked config templates
+# (deploy/config/server/*.yaml) by go-zero's conf.UseEnv().
+#
+# Secrets (DSNs, passwords, signing keys) live in dragz-app-secrets — see
+# secret.example.yaml.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dragz-app-env
+  namespace: dragz-prod
+  labels:
+    app.kubernetes.io/part-of: dragz
+data:
+  TZ: "Asia/Shanghai"
+  # Production: startup rejects development default secrets.
+  ALLOW_DEV_SECRETS: "false"
+  LOG_LEVEL: "info"
+  METRICS_ENABLED: "false"
+  COOKIE_SECURE: "true"
+  COOKIE_DOMAIN: "diy.cszqq.top"
+  # Selector-less Service in external-db.yaml pointing at host redis.
+  REDIS_ADDR: "dragz-redis.dragz-prod.svc.cluster.local:6379"

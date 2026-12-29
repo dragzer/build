@@ -1,0 +1,53 @@
+# jobs-runner runtime config — baked into the server image at
+# /app/etc/jobs-runner.yaml by deploy/docker/Dockerfile.server.
+#
+# Every ${VAR} is expanded from the container environment by go-zero's
+# conf.UseEnv(); deploy/compose/compose.yaml supplies the values.
+Name: jobs-runner
+Host: 0.0.0.0
+Port: 8890
+
+# false in production: startup rejects the development default secrets.
+AllowDevSecrets: ${ALLOW_DEV_SECRETS}
+
+Log:
+  ServiceName: jobs-runner
+  Mode: console
+  Level: ${LOG_LEVEL}
+  Encoding: plain
+
+Database:
+  Driver: postgres
+  # Same three RLS identities as admin-api (see admin-api.yaml).
+  DataSource: ${DB_DSN}
+  MigrateDataSource: ${DB_MIGRATE_DSN}
+  PlatformDataSource: ${DB_PLATFORM_DSN}
+
+Redis:
+  Host: ${REDIS_ADDR}
+  Type: node
+  Pass: ${REDIS_PASSWORD}
+
+Asynq:
+  Concurrency: 10
+  Queues:
+    platform: 10
+  Location: ${TZ}
+  ShutdownTimeoutSeconds: 300
+
+# GET /api/metrics for the Prometheus scrape; runner has no public port, so
+# this stays on the compose network.
+Metrics:
+  Enabled: true
+
+Auth:
+  AccessSecret: ${ADMIN_AUTH_SECRET}
+  AccessExpire: 900
+  RefreshExpire: 604800
+  Issuer: dragz-admin
+  RefreshCookieName: ua_refresh_token
+  CookieSecure: ${COOKIE_SECURE}
+  CookieDomain: ${COOKIE_DOMAIN}
+
+Security:
+  ConfigMasterKey: ${CONFIG_MASTER_KEY}

@@ -139,9 +139,9 @@ jobs:
           set -euo pipefail
           go build -o /usr/local/bin/dzb ./cmd/dzb
           lock="${{ inputs.lock || 'release.lock.json' }}"
-          dzb staging -system system -workspace "$GITHUB_WORKSPACE/staging" -force
+          dzb staging -system system -workspace "$GITHUB_WORKSPACE/staging" -build-dir "$PWD" -force
           python3 -c "import json; [print(p['repo'], p['ref'], p.get('subdir','')) for p in json.load(open('$lock'))['plugins']]" | while read -r repo ref subdir; do
-            args=(-workspace "$GITHUB_WORKSPACE/staging" -repo "$repo" -ref "$ref" -force -require-pinned)
+            args=(-workspace "$GITHUB_WORKSPACE/staging" -repo "$repo" -ref "$ref" -build-dir "$PWD" -force -require-pinned)
             [ -n "$subdir" ] && args+=(-subdir "$subdir")
             dzb assemble "${args[@]}"
           done
@@ -150,8 +150,12 @@ jobs:
         run: |
           set -euo pipefail
           export WORKSPACE_DIR="$GITHUB_WORKSPACE/staging" VERSION="${{ needs.verify.outputs.version }}"
-          bash targets/server/admin-api/build.sh dist/artifacts
-          bash targets/server/jobs-runner/build.sh dist/artifacts
+          mkdir -p dist/artifacts
+          for cmd in admin-api jobs-runner; do
+            (cd "$WORKSPACE_DIR/server" && CGO_ENABLED=0 go build -trimpath \
+              -ldflags="-s -w -X main.version=$VERSION -X main.bomDigest=${BOM_DIGEST:-}" \
+              -o "$GITHUB_WORKSPACE/dist/artifacts/$cmd" "./cmd/$cmd")
+          done
 
       - name: Build images and record digests
         env:
@@ -161,7 +165,6 @@ jobs:
         run: |
           set -euo pipefail
           export WORKSPACE_DIR="$GITHUB_WORKSPACE/staging" VERSION="${{ needs.verify.outputs.version }}"
-          bash targets/admin-web/build.sh
           login_ok=0
           if [ -n "$REGISTRY_USER" ] && [ -n "$REGISTRY_PASS" ]; then
             echo "$REGISTRY_PASS" | docker login "$REGISTRY" -u "$REGISTRY_USER" --password-stdin
@@ -171,11 +174,12 @@ jobs:
           fi
           mkdir -p dist/artifacts
           : > dist/artifacts/images.txt
-          for target in admin-api jobs-runner admin-web; do
+          # admin-api and jobs-runner share one server image (deploy/docker/Dockerfile.server);
+          # the admin image is the SPA + nginx reverse proxy (deploy/docker/Dockerfile.admin).
+          for target in admin-api admin-web; do
             case "$target" in
-              admin-api) dockerfile="targets/server/admin-api/Dockerfile" ;;
-              jobs-runner) dockerfile="targets/server/jobs-runner/Dockerfile" ;;
-              admin-web) dockerfile="targets/admin-web/Dockerfile" ;;
+              admin-api) dockerfile="deploy/docker/Dockerfile.server" ;;
+              admin-web) dockerfile="deploy/docker/Dockerfile.admin" ;;
             esac
             image="$REGISTRY/dragz/$target:$VERSION"
             docker build -f "$dockerfile" --build-arg VERSION="$VERSION" -t "$image" "$WORKSPACE_DIR"

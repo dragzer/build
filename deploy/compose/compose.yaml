@@ -1,0 +1,148 @@
+# Full stack for 知序 (dragz): postgres + redis + admin-api + jobs-runner + admin-web.
+#
+# Normally driven by deploy/scripts/*.sh (or `make up`), which export
+#   STACK_ROOT  assembled staging root — Docker build context
+#   DEPLOY_DIR  this deploy/ directory — Dockerfiles, nginx.conf, postgres init
+# and load deploy/.env. To run compose by hand from the build repo:
+#   STACK_ROOT=../system DEPLOY_DIR=$PWD/deploy \
+#     docker compose -f deploy/compose/compose.yaml --env-file deploy/.env up -d
+#
+# Every published port binds to loopback by default; compose.prod.yaml moves
+# admin-web to 0.0.0.0:80 and swaps builds for registry images.
+name: ${COMPOSE_PROJECT_NAME:-dragz}
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+# Shared by admin-api and jobs-runner. The defaults are the development values
+# so the stack also starts without a .env; deploy.sh --prod refuses to start
+# while any of them is unchanged in deploy/.env.
+x-server-env: &server-env
+  TZ: ${TZ:-Asia/Shanghai}
+  ALLOW_DEV_SECRETS: ${ALLOW_DEV_SECRETS:-true}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  METRICS_ENABLED: ${METRICS_ENABLED:-false}
+  REDIS_ADDR: redis:6379
+  REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+  ADMIN_AUTH_SECRET: ${ADMIN_AUTH_SECRET:-development-only-replace-before-production-123456}
+  CONFIG_MASTER_KEY: ${CONFIG_MASTER_KEY:-MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
+  COOKIE_SECURE: ${COOKIE_SECURE:-false}
+  COOKIE_DOMAIN: ${COOKIE_DOMAIN:-}
+  DB_DSN: ${DB_DSN:-postgres://dragz_app:dragz_app@postgres:5432/dragz_admin?sslmode=disable}
+  DB_MIGRATE_DSN: ${DB_MIGRATE_DSN:-postgres://dragz_migrate:dragz_migrate@postgres:5432/dragz_admin?sslmode=disable}
+  DB_PLATFORM_DSN: ${DB_PLATFORM_DSN:-postgres://dragz_platform:dragz_platform@postgres:5432/dragz_admin?sslmode=disable}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${PG_DATABASE:-dragz_admin}
+      POSTGRES_USER: ${PG_USER:-dragz_admin}
+      POSTGRES_PASSWORD: ${PG_PASSWORD:-dragz_admin}
+      TZ: ${TZ:-Asia/Shanghai}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    ports:
+      - "${DB_BIND:-127.0.0.1}:${DB_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      # Runs once, on an empty data directory: creates the three RLS roles and
+      # hands the schema to dragz_migrate. migrate.sh re-runs it (idempotent).
+      - ${DEPLOY_DIR:?set DEPLOY_DIR to the deploy directory}/config/postgres/postgres-init.sql:/docker-entrypoint-initdb.d/10-roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PG_USER:-dragz_admin} -d ${PG_DATABASE:-dragz_admin}"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+    logging: *logging
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--save", "60", "1000", "--requirepass", "${REDIS_PASSWORD:-}"]
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      REDISCLI_AUTH: ${REDIS_PASSWORD:-}
+    ports:
+      - "${DB_BIND:-127.0.0.1}:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    logging: *logging
+
+  admin-api:
+    build:
+      context: ${STACK_ROOT:?set STACK_ROOT to the assembled staging root}
+      dockerfile: ${DEPLOY_DIR:?set DEPLOY_DIR to the deploy directory}/docker/Dockerfile.server
+    restart: unless-stopped
+    command: ["/app/admin-api", "-f", "/app/etc/admin-api.yaml"]
+    environment:
+      <<: *server-env
+      BOOTSTRAP_ADMIN_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME:-admin}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-Dragz123}
+    ports:
+      - "${API_BIND:-127.0.0.1}:${API_PORT:-5280}:5280"
+    volumes:
+      - uploads-data:/app/data/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:5280/api/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    logging: *logging
+
+  jobs-runner:
+    build:
+      context: ${STACK_ROOT:?set STACK_ROOT to the assembled staging root}
+      dockerfile: ${DEPLOY_DIR:?set DEPLOY_DIR to the deploy directory}/docker/Dockerfile.server
+    restart: unless-stopped
+    command: ["/app/jobs-runner", "-f", "/app/etc/jobs-runner.yaml"]
+    environment: *server-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8890/api/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    logging: *logging
+
+  admin-web:
+    build:
+      context: ${STACK_ROOT:?set STACK_ROOT to the assembled staging root}
+      dockerfile: ${DEPLOY_DIR:?set DEPLOY_DIR to the deploy directory}/docker/Dockerfile.admin
+    restart: unless-stopped
+    ports:
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-5279}:80"
+    depends_on:
+      admin-api:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+    logging: *logging
+
+volumes:
+  postgres-data:
+  redis-data:
+  uploads-data:

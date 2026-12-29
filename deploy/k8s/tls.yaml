@@ -1,0 +1,46 @@
+# cert-manager ClusterIssuer + Certificate for dragz-tls.
+# Prerequisites (once per cluster):
+#   1. cert-manager installed (with the alidns webhook solver for DNS-01).
+#   2. Secret alidns-secret in namespace cert-manager holding the Alibaba Cloud
+#      DNS RAM credentials (access-key-id / access-key-secret) allowed to
+#      manage the zone.
+# DNS-01 is used because HTTP-01 cannot validate this zone reliably.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod
+spec:
+  acme:
+    email: admin@cszqq.top
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: letsencrypt-prod-account-key
+    solvers:
+      - dns01:
+          webhook:
+            groupName: acme.cszqq.top
+            solverName: alidns
+            config:
+              region: "cn-hangzhou"
+              accessKeyIdRef:
+                name: alidns-secret
+                key: access-key-id
+              accessKeySecretRef:
+                name: alidns-secret
+                key: access-key-secret
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: dragz-tls
+  namespace: dragz-prod
+spec:
+  secretName: dragz-tls
+  duration: 2160h
+  renewBefore: 360h
+  commonName: diy.cszqq.top
+  dnsNames:
+    - diy.cszqq.top
+  issuerRef:
+    name: letsencrypt-prod
+    kind: ClusterIssuer

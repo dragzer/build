@@ -13,9 +13,12 @@ internal/pluginpkg/     纯文件操作实现与测试
 schemas/                system/server/contracts/*.json 的缓存副本
 editions/               core.yaml / standard.yaml / full.yaml 插件集
 golden/openapi/         各 edition 的 OpenAPI golden 文件
-targets/                server/admin-api、server/jobs-runner、admin-web、
-                        postgres 的 Dockerfile 与 build.sh（及未来应用目标）
-deploy/                 lib/（公共脚本）+ local/（compose / 生命周期 / dev 入口）+ prod/（compose / config / k3s / scripts）+ db/
+deploy/                 docker/（Dockerfile.server / Dockerfile.admin / nginx.conf）
+                        + compose/（compose.yaml / compose.prod.yaml）
+                        + config/（postgres RLS 初始化、server 配置模板）
+                        + dev/（Windows 原生 air 配置：后端热更新）
+                        + scripts/（deploy / dev / migrate / backup / restore / rollback / healthcheck）
+                        + k8s/（k3s 清单：Deployment / Service / Ingress / TLS，见 k8s/README.md）
 bundle/                 deploy-bundle.tar.gz 与 BOM/SBOM 脚本
 scripts/                第 4 阶段 compose 冒烟测试（生命周期、升级、共享库）
 docs/                   中英文文档：docs/zh/ 与 docs/en/（构建、发布、部署、
@@ -57,7 +60,8 @@ dzb gen-openapi -workspace /tmp/staging -edition full -golden-dir golden/openapi
 - **Manifest**：插件仓根目录的 `manifest.json`，按目标 system 的 `server/contracts/plugin-manifest.schema.json` 与 `engine.json` 校验（绝不按 CLI 常量校验），拒绝未知字段。
 - **前端布局**：`admin/pages/...`、`admin/shared/...`、`admin/locales/{zh,en}.json`、`admin/page-map.json`（旧单目标）或 `admin/` 下的同名路径；`admin/shared` 会复制到 `admin/src/plugins/<id>/shared/`。
 - **Staging 清单**：每次装配都会写入/更新 `<staging>/.dragz-assemble-manifest.json`，记录各插件写入的文件。
-- **Docker 上下文**：每个业务镜像都以装配后的 staging 根目录为构建上下文；Dockerfile 位于 `targets/`，非源码资源复制到 `<staging>/.build-assets/<target>/`。
+- **Docker 上下文**：每个业务镜像都以装配后的 staging 根目录为构建上下文；Dockerfile 在 `deploy/docker/`，配置模板与 `nginx.conf` 由 `dzb staging/assemble -build-dir` 复制到 `<staging>/.build-assets/deploy/`，根 `.dockerignore` 复制为 `<staging>/.dockerignore`。
+- **部署入口**：`deploy/scripts/*.sh` 与根 `Makefile`（`make help`）：`make up` 构建并启动全栈，`make migrate` / `backup` / `restore` / `rollback`，`make deploy TAG=v1.2.0` 走 `compose.prod.yaml` 拉镜像仓库预构建镜像上线。开发热更新用 `deploy/dev.bat`（不带参数会自动发现同级所有带 `manifest.json` 的插件仓库，重新装配 staging、启动 devsync 实时同步原始 `system`/`notice`/`member` 的 server 源码改动，并重启 Windows 本机 air 与 Vite 前端，WSL Docker 只起 postgres/redis；`--raw` 直接用原始 `../system`，`--edition full` / `--plugins notice,member` 覆盖插件集，`--down` 全部停止；`deploy/scripts/dev.sh` 只管基础设施与配置生成）；k3s 部署见 `deploy/k8s/` 与其中的 `README.md`。
 - **锁文件**：`release.lock.json` 仅由 `dzb lock` 生成（引用解析为完整 commit SHA，并记录合并后的 go.mod/go.sum/pnpm-lock.yaml 哈希）。构建时校验哈希，从不改写锁文件。
 
 构建、发布、部署、golden SOP 与密钥管理详见 [docs/zh/docs/](docs/zh/docs/)（英文见 [docs/en/docs/](docs/en/docs/)）。

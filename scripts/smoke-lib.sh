@@ -12,12 +12,17 @@ fail() { printf '  FAIL %s\n' "$*" >&2; exit 1; }
 BASE="${BASE:-http://127.0.0.1:${API_PORT:-25280}}"
 SMOKE_PASSWORD="${SMOKE_PASSWORD:-DragzSmoke2026!}"
 
+# Compose wrapper for the smoke stacks: deploy/compose/compose.yaml driven from
+# the assembled staging workspace, with every published port moved off the
+# defaults so it can run next to a host postgres/redis.
 compose() {
-  WORKSPACE_DIR="$SMOKE_WORKSPACE" BUILD_DIR="$BUILD_DIR" docker compose -p "$PROJECT" \
-    --project-directory "$BUILD_DIR/deploy" \
-    -f "$BUILD_DIR/deploy/local/compose/docker-compose.yml" \
-    -f "$BUILD_DIR/deploy/local/compose/docker-compose.local.yml" \
-    -f "$BUILD_DIR/deploy/local/compose/ports.override.example.yml" "$@"
+  STACK_ROOT="$SMOKE_WORKSPACE" DEPLOY_DIR="$BUILD_DIR/deploy" \
+  DB_BIND=127.0.0.1 API_BIND=127.0.0.1 WEB_BIND=127.0.0.1 \
+  DB_PORT="${SMOKE_DB_PORT:-25432}" \
+  REDIS_PORT="${SMOKE_REDIS_PORT:-26379}" \
+  API_PORT="${API_PORT:-25280}" \
+  WEB_PORT="${SMOKE_WEB_PORT:-25279}" \
+  docker compose -p "$PROJECT" -f "$BUILD_DIR/deploy/compose/compose.yaml" "$@"
 }
 
 teardown_stack() {

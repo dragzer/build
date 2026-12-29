@@ -18,7 +18,7 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-mkdir -p "$OUT_DIR/bin" "$OUT_DIR/bundle/deploy" "$OUT_DIR/bundle/targets"
+mkdir -p "$OUT_DIR/bin" "$OUT_DIR/bundle/deploy"
 OUT_DIR="$(cd "$OUT_DIR" && pwd)"
 log() { printf '==> %s\n' "$*"; }
 
@@ -35,8 +35,10 @@ done
 
 log "assembling deploy bundle"
 cp -r "$BUILD_DIR/deploy/." "$OUT_DIR/bundle/deploy/"
-cp -r "$BUILD_DIR/targets/." "$OUT_DIR/bundle/targets/"
-rm -rf "$OUT_DIR/bundle/deploy/.env.prod" 2>/dev/null || true
+cp "$BUILD_DIR/.dockerignore" "$OUT_DIR/bundle/.dockerignore" 2>/dev/null || true
+# Runtime state and secrets never ship: deploy/.env, k8s secret, rollback state, backups.
+rm -rf "$OUT_DIR/bundle/deploy/.env" "$OUT_DIR/bundle/deploy/.deploy-state" \
+  "$OUT_DIR/bundle/deploy/backups" "$OUT_DIR/bundle/deploy/k8s/secret.yaml" 2>/dev/null || true
 if [ -n "$WORKSPACE_DIR" ] && [ -d "$WORKSPACE_DIR/server/migrations" ]; then
   mkdir -p "$OUT_DIR/bundle/server/migrations"
   cp "$WORKSPACE_DIR/server/migrations/"*.sql "$OUT_DIR/bundle/server/migrations/"

@@ -1,0 +1,95 @@
+# jobs-runner: scheduled jobs + asynq worker. Uses the same server image as
+# admin-api (deploy/docker/Dockerfile.server); the command selects the binary.
+# It never runs DDL: its /api/ready probe checks that every core migration
+# embedded in the binary is present in schema_migration (applied by admin-api
+# or deploy/scripts/migrate.sh --prod).
+# Several replicas drain the queue together (scheduler leader is elected).
+# Prometheus scrapes /api/metrics on port 8890.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jobs-runner
+  namespace: dragz-prod
+  labels:
+    app: jobs-runner
+    app.kubernetes.io/part-of: dragz
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: jobs-runner
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: jobs-runner
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/path: /api/metrics
+        prometheus.io/port: "8890"
+    spec:
+      # Graceful shutdown: Asynq.ShutdownTimeoutSeconds is 300 in jobs-runner.yaml.
+      terminationGracePeriodSeconds: 330
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: hub-registry
+      containers:
+        - name: jobs-runner
+          image: hub.cszqq.top/dragz/admin-api:v1.0.0
+          imagePullPolicy: IfNotPresent
+          command: ["/app/jobs-runner", "-f", "/app/etc/jobs-runner.yaml"]
+          ports:
+            - name: http
+              containerPort: 8890
+          envFrom:
+            - configMapRef:
+                name: dragz-app-env
+            - secretRef:
+                name: dragz-app-secrets
+          volumeMounts:
+            - name: uploads
+              mountPath: /app/data/uploads
+          readinessProbe:
+            httpGet:
+              path: /api/ready
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 192Mi
+            limits:
+              cpu: 300m
+              memory: 384Mi
+      volumes:
+        - name: uploads
+          hostPath:
+            path: /data/dragz/uploads
+            type: DirectoryOrCreate
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: jobs-runner
+  namespace: dragz-prod
+  labels:
+    app: jobs-runner
+spec:
+  selector:
+    app: jobs-runner
+  ports:
+    - name: http
+      protocol: TCP
+      port: 8890
+      targetPort: http

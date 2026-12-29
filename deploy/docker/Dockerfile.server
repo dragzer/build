@@ -1,0 +1,39 @@
+# syntax=docker/dockerfile:1
+# Backend image for both admin-api and jobs-runner (same binary set, the
+# service picks one via `command:` in deploy/compose/compose.yaml).
+#
+# Build context: the assembled staging root (server/, admin/, .build-assets/).
+#   docker build -f deploy/docker/Dockerfile.server -t dragz/admin-api:dev .
+# deploy/scripts/deploy.sh drives this for you.
+FROM golang:1.26-alpine AS build
+
+WORKDIR /src/server
+COPY server/go.mod server/go.sum ./
+RUN go mod download
+COPY server/ ./
+
+ARG VERSION=dev
+ARG BOM_DIGEST=""
+ENV CGO_ENABLED=0 GOOS=linux
+RUN go build -trimpath \
+      -ldflags="-s -w -X main.version=${VERSION} -X main.bomDigest=${BOM_DIGEST}" \
+      -o /out/admin-api ./cmd/admin-api && \
+    go build -trimpath \
+      -ldflags="-s -w -X main.version=${VERSION} -X main.bomDigest=${BOM_DIGEST}" \
+      -o /out/jobs-runner ./cmd/jobs-runner
+
+FROM alpine:3.23
+# wget backs the compose healthcheck (GET /api/ready); tzdata backs Asynq.Location.
+RUN apk add --no-cache ca-certificates tzdata wget \
+    && addgroup -S app && adduser -S -G app app
+
+WORKDIR /app
+COPY --from=build /out/admin-api /out/jobs-runner /app/
+# Runtime config templates. Every ${VAR} is expanded from the container
+# environment by go-zero's conf.UseEnv(); deploy/compose/compose.yaml sets them.
+COPY .build-assets/deploy/config/server/ /app/etc/
+RUN mkdir -p /app/data/uploads && chown -R app:app /app
+
+USER app
+EXPOSE 5280 8890
+CMD ["/app/admin-api", "-f", "/app/etc/admin-api.yaml"]

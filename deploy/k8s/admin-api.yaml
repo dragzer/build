@@ -1,0 +1,86 @@
+# admin-api: HTTP API (REST + SSE/WebSocket). Applies core + plugin migrations
+# on startup (schema_migration ledger), so it is kept to one replica with the
+# Recreate strategy (no two pods migrating at once). Still run
+# deploy/scripts/migrate.sh --prod before a rollout to re-assert role passwords.
+# Bump the image tag on release (or: kubectl -n dragz-prod set image deploy/admin-api admin-api=<registry>/dragz/admin-api:<tag>).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: admin-api
+  namespace: dragz-prod
+  labels:
+    app: admin-api
+    app.kubernetes.io/part-of: dragz
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: admin-api
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: admin-api
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: hub-registry
+      containers:
+        - name: admin-api
+          image: hub.cszqq.top/dragz/admin-api:v1.0.0
+          imagePullPolicy: IfNotPresent
+          command: ["/app/admin-api", "-f", "/app/etc/admin-api.yaml"]
+          ports:
+            - name: http
+              containerPort: 5280
+          envFrom:
+            - configMapRef:
+                name: dragz-app-env
+            - secretRef:
+                name: dragz-app-secrets
+          volumeMounts:
+            - name: uploads
+              mountPath: /app/data/uploads
+          readinessProbe:
+            httpGet:
+              path: /api/ready
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 200m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+      volumes:
+        - name: uploads
+          # Shared uploads directory on the node; make it writable by the image
+          # user (uid 1000): mkdir -p /data/dragz/uploads && chown 1000:1000 /data/dragz/uploads
+          hostPath:
+            path: /data/dragz/uploads
+            type: DirectoryOrCreate
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: admin-api
+  namespace: dragz-prod
+  labels:
+    app: admin-api
+spec:
+  selector:
+    app: admin-api
+  ports:
+    - name: http
+      protocol: TCP
+      port: 5280
+      targetPort: http

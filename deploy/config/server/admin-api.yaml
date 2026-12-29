@@ -1,0 +1,63 @@
+# admin-api runtime config — baked into the server image at /app/etc/admin-api.yaml
+# by deploy/docker/Dockerfile.server.
+#
+# Every ${VAR} is expanded from the container environment by go-zero's
+# conf.UseEnv(); deploy/compose/compose.yaml supplies the values (deploy/.env
+# holds the secrets). No secret is stored in this file.
+Name: admin-api
+Host: 0.0.0.0
+Port: 5280
+Timeout: 10000
+MaxBytes: 8388608
+
+# false in production: startup rejects the development default secrets.
+# compose.yaml defaults this to true for the local/staging stack;
+# compose.prod.yaml forces "false".
+AllowDevSecrets: ${ALLOW_DEV_SECRETS}
+
+Log:
+  ServiceName: admin-api
+  Mode: console
+  Level: ${LOG_LEVEL}
+  Encoding: plain
+
+Database:
+  Driver: postgres
+  # Three identities, one job each — see deploy/config/postgres/postgres-init.sql.
+  # DataSource must NOT be a superuser and must NOT hold BYPASSRLS: either one
+  # silently disables row-level security, which is the tenant boundary.
+  DataSource: ${DB_DSN}
+  MigrateDataSource: ${DB_MIGRATE_DSN}
+  PlatformDataSource: ${DB_PLATFORM_DSN}
+
+Redis:
+  Host: ${REDIS_ADDR}
+  Type: node
+  Pass: ${REDIS_PASSWORD}
+
+Asynq:
+  Concurrency: 10
+  Queues:
+    default: 3
+  Location: ${TZ}
+
+Auth:
+  AccessSecret: ${ADMIN_AUTH_SECRET}
+  AccessExpire: 900
+  RefreshExpire: 604800
+  Issuer: dragz-admin
+  RefreshCookieName: ua_refresh_token
+  CookieSecure: ${COOKIE_SECURE}
+  CookieDomain: ${COOKIE_DOMAIN}
+
+# Initial administrator, used only while the user table is empty.
+Bootstrap:
+  AdminUsername: ${BOOTSTRAP_ADMIN_USERNAME}
+  AdminPassword: ${BOOTSTRAP_ADMIN_PASSWORD}
+
+Security:
+  ConfigMasterKey: ${CONFIG_MASTER_KEY}
+
+# GET /api/metrics (Prometheus text). Off unless METRICS_ENABLED=true.
+Metrics:
+  Enabled: ${METRICS_ENABLED}

@@ -1,0 +1,56 @@
+# Docker build context is the assembled staging root (server/, admin/, .build-assets/).
+# Keep it small, reproducible and free of secrets or local runtime state.
+# dzb copies this file to <staging>/.dockerignore next to the context.
+
+# --- VCS / tooling ---
+.git
+.github
+.gitignore
+.gitattributes
+.editorconfig
+.idea
+.vscode
+
+# --- build output / caches ---
+dist
+bin
+build
+coverage
+*.tsbuildinfo
+.gocache
+.pnpm-store
+.runlogs
+server/bin
+server/data
+server/logs
+server/.runlogs
+
+# --- dependencies (installed inside the image) ---
+node_modules
+**/node_modules
+
+# --- docs / screenshots / website ---
+*.md
+docs
+images
+website
+**/*.md
+
+# --- secrets / local env ---
+.env
+.env.*
+deploy/.env
+deploy/.env.*
+server/etc/*.local.yaml
+deploy/backups
+*.pem
+*.key
+# Vite reads admin/.env.production for `pnpm build` inside Dockerfile.admin.
+!admin/.env.production
+
+# --- runtime noise ---
+*.log
+*.zip
+.DS_Store
+Thumbs.db
+nul

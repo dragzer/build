@@ -41,11 +41,13 @@
 5. **OpenAPI**: `dzb gen-openapi -workspace /tmp/staging -edition <name> -golden-dir golden/openapi`.
    Never compare the assembled tree against `system/api/openapi/openapi.json`.
 
-6. **Binaries / images**: `targets/server/admin-api/build.sh` and
-   `targets/server/jobs-runner/build.sh` build from the same staging tree;
-   `targets/admin-web/build.sh` builds the SPA and stages
-   `.build-assets/admin-web/nginx.admin.prod.conf`; then
-   `docker build -f targets/<target>/Dockerfile "$WORKSPACE_DIR"`.
+6. **Binaries / images**: `deploy/docker/Dockerfile.server` builds both
+   `admin-api` and `jobs-runner` from the same staging tree (one server image,
+   the compose service picks the binary via `command:`);
+   `deploy/docker/Dockerfile.admin` builds the SPA inside the image and ships
+   it with `nginx.conf`. The scripted equivalent is
+   `bash deploy/scripts/deploy.sh --build-only`
+   (`docker build -f deploy/docker/<Dockerfile> "$WORKSPACE_DIR"`).
 
 ## Dependencies
 

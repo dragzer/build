@@ -186,69 +186,55 @@ func copyTreeClean(src, dst string) error {
 	})
 }
 
-// PrepareBuildAssets copies non-source build assets (nginx configs, etc.) from
-// the build repository into <staging>/.build-assets/<target>/ so Dockerfiles
-// living outside the staging context can COPY them.
+// PrepareBuildAssets copies the non-source deploy assets from the build
+// repository into <staging>/.build-assets/deploy/ so the Dockerfiles in
+// deploy/docker can COPY context-relative files when the assembled staging
+// root is the Docker build context:
+//
+//	<staging>/.build-assets/deploy/docker/   Dockerfile.server, Dockerfile.admin, nginx.conf
+//	<staging>/.build-assets/deploy/config/   server/*.yaml, postgres/postgres-init.sql
+//
+// The build repository's root .dockerignore is seeded as <staging>/.dockerignore
+// when the staging root does not have one yet. Scripts, compose files and
+// .env.example stay in the build repository: they run from there, not from the
+// build context.
 func PrepareBuildAssets(stagingRoot, buildDir string) error {
 	if strings.TrimSpace(stagingRoot) == "" || strings.TrimSpace(buildDir) == "" {
 		return nil
 	}
-	targetsDir := filepath.Join(buildDir, "targets")
-	entries, err := os.ReadDir(targetsDir)
+	deployDir := filepath.Join(buildDir, "deploy")
+	info, err := os.Stat(deployDir)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil
 		}
 		return err
 	}
-	var dirs []string
-	var walk func(dir string)
-	walk = func(dir string) {
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			return
-		}
-		for _, e := range entries {
-			if !e.IsDir() {
+	if !info.IsDir() {
+		return nil
+	}
+	dst := filepath.Join(stagingRoot, ".build-assets", "deploy")
+	for _, sub := range []string{"docker", "config"} {
+		src := filepath.Join(deployDir, sub)
+		if _, err := os.Stat(src); err != nil {
+			if os.IsNotExist(err) {
 				continue
 			}
-			p := filepath.Join(dir, e.Name())
-			if _, err := os.Stat(filepath.Join(p, "Dockerfile")); err == nil {
-				dirs = append(dirs, p)
-			}
-			walk(p)
+			return err
+		}
+		target := filepath.Join(dst, sub)
+		if err := os.RemoveAll(target); err != nil {
+			return err
+		}
+		if err := copyDirWithOptions(src, target, false); err != nil {
+			return err
 		}
 	}
-	for _, e := range entries {
-		if e.IsDir() {
-			p := filepath.Join(targetsDir, e.Name())
-			if _, err := os.Stat(filepath.Join(p, "Dockerfile")); err == nil {
-				dirs = append(dirs, p)
-			}
-			walk(p)
-		}
-	}
-	for _, targetDir := range dirs {
-		rel, err := filepath.Rel(targetsDir, targetDir)
-		if err != nil {
-			continue
-		}
-		dst := filepath.Join(stagingRoot, ".build-assets", rel)
-		// Copy nginx*.conf and any assets/ subtree next to the Dockerfile.
-		if matches, _ := filepath.Glob(filepath.Join(targetDir, "*.conf")); len(matches) > 0 {
-			if err := os.MkdirAll(dst, 0o755); err != nil {
-				return err
-			}
-			for _, m := range matches {
-				if err := copyFile(m, filepath.Join(dst, filepath.Base(m))); err != nil {
-					return err
-				}
-			}
-		}
-		if info, err := os.Stat(filepath.Join(targetDir, "assets")); err == nil && info.IsDir() {
-			if err := copyDirWithOptions(filepath.Join(targetDir, "assets"), dst, true); err != nil {
-				return err
-			}
+	ignore := filepath.Join(buildDir, ".dockerignore")
+	if _, err := os.Stat(ignore); err == nil {
+		target := filepath.Join(stagingRoot, ".dockerignore")
+		if _, err := os.Stat(target); os.IsNotExist(err) {
+			return copyFile(ignore, target)
 		}
 	}
 	return nil

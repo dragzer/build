@@ -38,7 +38,7 @@ command -v "$DZB_BIN" >/dev/null 2>&1 || fail "dzb binary not found (set DZB_BIN
 assemble_edition() {
   local edition="$1" ws="$2"
   rm -rf "$ws"
-  "$DZB_BIN" staging -system "$SYSTEM_DIR" -workspace "$ws" -force >/dev/null
+  "$DZB_BIN" staging -system "$SYSTEM_DIR" -workspace "$ws" -build-dir "$BUILD_DIR" -force >/dev/null
   python3 - "$BUILD_DIR/editions/$edition.yaml" <<'PY' | while read -r id repo ref; do
 import sys, yaml
 doc = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
@@ -52,16 +52,14 @@ PY
 
 build_images() {
   local edition="$1" ws="$2"
-  docker build -q -f "$BUILD_DIR/targets/postgres/Dockerfile.postgres" -t "dragz-postgres:$edition" "$ws" >/dev/null
-  docker build -q -f "$BUILD_DIR/targets/server/admin-api/Dockerfile" -t "dragz-admin-api:$edition" "$ws" >/dev/null
-  docker build -q -f "$BUILD_DIR/targets/server/jobs-runner/Dockerfile" -t "dragz-jobs-runner:$edition" "$ws" >/dev/null
-  ok "built $edition images"
+  docker build -q -f "$BUILD_DIR/deploy/docker/Dockerfile.server" -t "dragz-admin-api:$edition" "$ws" >/dev/null
+  ok "built $edition server image"
 }
 
 use_edition() {
   local edition="$1"
   docker tag "dragz-admin-api:$edition" "$PROJECT-admin-api"
-  docker tag "dragz-jobs-runner:$edition" "$PROJECT-jobs-runner"
+  docker tag "dragz-admin-api:$edition" "$PROJECT-jobs-runner"
 }
 
 start_backend() {
@@ -79,14 +77,13 @@ build_images full "$FULL_WS"
 build_images core "$CORE_WS"
 
 SMOKE_WORKSPACE="$FULL_WS"
-docker tag dragz-postgres:full dragz-postgres:local
 use_edition full
 log "starting full stack"
 compose up -d --no-build postgres redis >/dev/null
 compose up -d --no-build admin-api jobs-runner >/dev/null
 wait_ready
 
-TOKEN="$(unlock_admin 'DragzDev2026!')"
+TOKEN="$(unlock_admin 'Dragz123')"
 log "full: enabling notice + member"
 enable_plugin "$TOKEN" notice
 enable_plugin "$TOKEN" member

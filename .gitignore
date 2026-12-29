@@ -3,6 +3,14 @@
 /staging/
 /workspace/
 .build-assets/
+# deploy runtime state — never commit secrets or rollback state
+deploy/.env
+deploy/.deploy-state
+deploy/backups/
+deploy/k8s/secret.yaml
+# local dev staging assembled by dev.bat (multi-plugin)
+.dev-staging/
+deploy/.dev-enabled-plugins
 *.zip
 *.log
 .DS_Store

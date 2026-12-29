@@ -137,38 +137,29 @@ jobs:
           pnpm exec vitest run
           pnpm build
 
-      - name: Build target images (staging context)
+      - name: Build images (staging context)
         run: |
           set -euo pipefail
-          mkdir -p "$WORKSPACE_DIR/.build-assets/admin-web"
-          cp "$BUILD_DIR/targets/admin-web/nginx.admin.prod.conf" "$WORKSPACE_DIR/.build-assets/admin-web/"
-          docker build -f "$BUILD_DIR/targets/postgres/Dockerfile.postgres" -t dragz-postgres:ci "$WORKSPACE_DIR"
-          docker build -f "$BUILD_DIR/targets/server/admin-api/Dockerfile" -t dragz-admin-api:ci "$WORKSPACE_DIR"
-          docker build -f "$BUILD_DIR/targets/server/jobs-runner/Dockerfile" -t dragz-jobs-runner:ci "$WORKSPACE_DIR"
-          docker build -f "$BUILD_DIR/targets/admin-web/Dockerfile" -t dragz-admin-web:ci "$WORKSPACE_DIR"
+          export STACK_ROOT="$WORKSPACE_DIR" DEPLOY_DIR="$BUILD_DIR/deploy"
+          bash build/deploy/scripts/deploy.sh --build-only
 
       - name: Compose smoke (ready probe)
         run: |
           set -euo pipefail
           # The job-level postgres service owns 5432 (and Postgres may also be
-          # running on the runner), so remap every published compose port.
-          export DRAGZ_EXTRA_COMPOSE="$PWD/build/deploy/local/compose/ports.override.example.yml"
-          compose() {
-            docker compose --project-directory "$PWD/build/deploy" \
-              -f "$PWD/build/deploy/local/compose/docker-compose.yml" \
-              -f "$PWD/build/deploy/local/compose/docker-compose.local.yml" \
-              -f "$DRAGZ_EXTRA_COMPOSE" "$@"
-          }
-          if ! bash build/deploy/local/up.sh --no-web --no-build; then
+          # running on the runner), so move every published compose port.
+          export STACK_ROOT="$WORKSPACE_DIR" DEPLOY_DIR="$BUILD_DIR/deploy"
+          export DB_PORT=25432 REDIS_PORT=26379 API_PORT=25280 WEB_PORT=25279
+          if ! bash build/deploy/scripts/deploy.sh --no-build; then
             echo '=== compose ps ==='
-            compose ps -a || true
+            docker compose -p dragz -f "$BUILD_DIR/deploy/compose/compose.yaml" ps -a || true
             echo '=== compose logs ==='
-            compose logs --no-color --tail=300 || true
-            bash build/deploy/local/down.sh || true
+            docker compose -p dragz -f "$BUILD_DIR/deploy/compose/compose.yaml" logs --no-color --tail=300 || true
+            bash build/deploy/scripts/deploy.sh --down || true
             exit 1
           fi
           curl -fsS http://127.0.0.1:25280/api/ready
-          bash build/deploy/local/down.sh
+          bash build/deploy/scripts/deploy.sh --down
 
   lifecycle:
     name: Lifecycle (full -> core -> full, plugin RLS)

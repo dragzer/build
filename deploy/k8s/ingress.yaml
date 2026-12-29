@@ -1,0 +1,52 @@
+# Traefik ingress for the admin console and the API (k3s ships Traefik).
+# Replace the host (diy.cszqq.top) and the TLS secret if you use another domain;
+# the Certificate in tls.yaml issues dragz-tls for it.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: dragz-web
+  namespace: dragz-prod
+  labels:
+    app.kubernetes.io/part-of: dragz
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - diy.cszqq.top
+      secretName: dragz-tls
+  rules:
+    - host: diy.cszqq.top
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: admin-web
+                port:
+                  number: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: dragz-api
+  namespace: dragz-prod
+  labels:
+    app.kubernetes.io/part-of: dragz
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - diy.cszqq.top
+      secretName: dragz-tls
+  rules:
+    - host: diy.cszqq.top
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: admin-api
+                port:
+                  number: 5280
