@@ -15,7 +15,7 @@ Notification announcements (`notice` plugin) and site messages (shared core WebS
 4. **The effect of deactivating the plugin**: All `/api/system/notices`, `/api/system/my-notifications` and other `notice` plugin routes return **404** (consistent with the routing not existing byte level), the menu is removed from the sidebar; the background expiration announcement push loop stops delivery (the loop ticks every 30 seconds and checks the plugin enabled snapshot), but **all published table data are retained**.
 
 :::note Why are the three tables of notice not created during plugin migration, nor are they DROPed during uninstallation?
-`sys_notice`, `sys_notice_read`, `sys_notification` belong to the **core baseline table** (created in `001_system_init.sql`, and also used by core infrastructure such as WebSocket), therefore:
+`sys_notice`, `sys_notice_read`, `sys_notification` belong to the **core baseline table** (created in `001_init.sql`, and also used by core infrastructure such as WebSocket), therefore:
 - `server/migrations/001_init.sql` in the `dragzer/notice` warehouse only does one thing: change the `system_notice` menu line `UPDATE` of `plugin_id = ''` in the baseline seed to `plugin_id = 'notice'`, retaining the original menu ID and all role/package authorizations.
 - `Meta.DropTables` of `notice` is **intentionally empty**, and uninstalling the plugin will never DROP these three core tables (this is different from the description in the old README, the source code shall prevail).
 :::
