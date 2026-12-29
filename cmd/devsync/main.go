@@ -6,8 +6,9 @@
 // mode air watches ../system directly and devsync is not needed.
 //
 // Only server/ trees are mirrored. Frontend assets, manifest.json, go.mod,
-// go.sum and plugins/all/all.go are produced by dzb assemble/settle and must
-// be refreshed by re-running dev.bat when they change.
+// go.sum, plugins/all/all.go and the backend i18n locale packs are produced or
+// patched by dzb assemble/settle and must be refreshed by re-running dev.bat
+// when they change.
 package main
 
 import (
@@ -24,11 +25,11 @@ import (
 )
 
 type mapping struct {
-	src    string
-	dst    string
-	skip   func(rel string, isDir bool) bool
-	owned  map[string]bool // destination files written by this mapping
-	first  bool
+	src   string
+	dst   string
+	skip  func(rel string, isDir bool) bool
+	owned map[string]bool // destination files written by this mapping
+	first bool
 }
 
 func main() {
@@ -138,6 +139,11 @@ func skipHostServer(rel string, isDir bool) bool {
 	}
 	switch rel {
 	case "go.mod", "go.sum", "plugins", "plugins/all":
+		return true
+	}
+	// dzb assemble injects plugin.<id>.name/desc into these locale packs; a raw
+	// copy from the system checkout would wipe the injected plugin metadata.
+	if rel == "internal/pkg/i18n/locale" || strings.HasPrefix(rel, "internal/pkg/i18n/locale/") {
 		return true
 	}
 	return strings.HasPrefix(rel, "plugins/") && rel != "plugins/system"
