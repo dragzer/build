@@ -590,7 +590,7 @@ func cmdGenOpenAPI(args []string) error {
 	fs := newFlagSet("gen-openapi")
 	workspace := fs.String("workspace", "", "staging workspace root (required)")
 	edition := fs.String("edition", "", "edition name (used for golden file name)")
-	goldenDir := fs.String("golden-dir", "", "build repository golden/openapi directory")
+	goldenDir := fs.String("golden-dir", "", "build repository website/openapi directory")
 	updateGolden := fs.Bool("update-golden", false, "write the generated output into -golden-dir")
 	out := fs.String("out", "", "explicit output path for the generated OpenAPI file")
 	fs.Usage = func() {

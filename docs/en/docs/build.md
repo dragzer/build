@@ -38,7 +38,7 @@
 4. **Frontend**: `cd staging/admin && pnpm install --frozen-lockfile`,
    then `pnpm run typecheck`, tests and `pnpm build`.
 
-5. **OpenAPI**: `dzb gen-openapi -workspace /tmp/staging -edition <name> -golden-dir golden/openapi`.
+5. **OpenAPI**: `dzb gen-openapi -workspace /tmp/staging -edition <name> -golden-dir website/openapi`.
    Never compare the assembled tree against `system/api/openapi/openapi.json`.
 
 6. **Binaries / images**: `deploy/docker/Dockerfile.server` builds both

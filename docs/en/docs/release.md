@@ -2,9 +2,9 @@
 
 [中文](../../zh/docs/release.md) | **English**
 
-1. Update `editions/<edition>.yaml` refs (tags are allowed for humans; the lock
-   records commit SHAs).
-2. Run `dzb lock -edition editions/<edition>.yaml -system-dir <system>
+1. Update refs in the `<edition>` entry of `editions.yaml` (tags are allowed
+   for humans; the lock records commit SHAs).
+2. Run `dzb lock -edition <edition> -system-dir <system>
    -out release.lock.json -update` and commit `release.lock.json` with the tag.
 3. Commit `release.lock.json` and push a `v*` tag. The Release workflow can
    also be dispatched manually against an already-pushed `v*` tag
@@ -23,8 +23,8 @@
      warns and keeps the locally built image IDs so the BOM stays honest;
    - runs `bundle/pack.sh` (CLI binaries for linux/amd64, linux/arm64,
      windows/amd64, darwin/arm64 + `deploy-bundle.tar.gz` + `SHA256SUMS`);
-   - generates `openapi-<edition>.json` from the assembled staging tree and
-     copies the pure-core `openapi-core.json` from the locked `system` checkout;
+   - copies `openapi-<edition>.json` and `openapi-core.json` from the verified
+     `website/openapi/<edition>.json` and `website/openapi/core.json`;
    - runs `bundle/release.sh` to emit `release.json` (BOM, including plugin
      refs, dependency hashes and image list), `sbom.spdx.json` and
      `release-SHA256SUMS` (covering BOM, SBOM and OpenAPI files), then
@@ -40,6 +40,6 @@ The next `Integration` run's `Upgrade` job uses the previous release tag's
 `release.lock.json` (`workflow_dispatch` input `previous_release`, default
 `v0.1.3`) to prove in-place database upgrades.
 
-The lock file is a build **input**: release builds never rewrite it. Golden
-OpenAPI files are updated only via reviewed pull requests (see
+The lock file is a build **input**: release builds never rewrite it. OpenAPI
+baselines are updated only via reviewed pull requests (see
 `docs/golden-sop.md`).

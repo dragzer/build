@@ -11,8 +11,8 @@ cmd/dzb/      CLI：staging / assemble / validate / pack / new-plugin /
                         doctor / version-check / lock / settle / gen-openapi
 internal/pluginpkg/     纯文件操作实现与测试
 schemas/                system/server/contracts/*.json 的缓存副本
-editions/               core.yaml / standard.yaml / full.yaml 插件集
-golden/openapi/         各 edition 的 OpenAPI golden 文件
+editions.yaml           core / standard / full 插件集声明
+website/openapi/        各 edition 的 OpenAPI 基线（同时也是文档站 API 参考）
 deploy/                 docker/（Dockerfile.server / Dockerfile.admin / nginx.conf）
                         + compose/（compose.yaml / compose.prod.yaml）
                         + config/（postgres RLS 初始化、server 配置模板）
@@ -43,16 +43,16 @@ dzb assemble -workspace /tmp/staging -repo dragzer/notice -ref <sha> -force
 dzb validate -dir ../member -system ../system
 
 # 检查契约、edition/lock 完整性与依赖关系
-dzb doctor -system ../system -edition editions/full.yaml -lock release.lock.json
+dzb doctor -system ../system -edition full -lock release.lock.json
 
 # 将引用解析为 commit SHA 并写入 release.lock.json（独立预解析）
-dzb lock -edition editions/full.yaml -system-dir ../system -out release.lock.json -update
+dzb lock -edition full -system-dir ../system -out release.lock.json -update
 
 # 规范化已装配工作区的 go.mod/go.sum/pnpm-lock.yaml（发布 CI 也会执行）
 dzb settle -workspace /tmp/staging
 
-# 将生成的 OpenAPI 与 golden 文件比对
-dzb gen-openapi -workspace /tmp/staging -edition full -golden-dir golden/openapi
+# 将生成的 OpenAPI 与 website/openapi 下的基线比对
+dzb gen-openapi -workspace /tmp/staging -edition full -golden-dir website/openapi
 ```
 
 ## 关键契约

@@ -9,7 +9,7 @@
 #   * switching back to full restores menus, grants, plugins and job wiring.
 #
 # Requires Docker Engine + Compose on Linux, a system checkout (SYSTEM_DIR) and
-# a staged plugin ref set (editions/full.yaml + editions/core.yaml).
+# a staged plugin ref set (editions.yaml: full + core).
 set -Eeuo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

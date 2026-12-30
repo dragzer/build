@@ -15,8 +15,8 @@ cmd/dzb/      CLI: staging / assemble / validate / pack / new-plugin /
                         doctor / version-check / lock / settle / gen-openapi
 internal/pluginpkg/     pure file-operation implementation + tests
 schemas/                cached copy of system/server/contracts/*.json
-editions/               core.yaml / standard.yaml / full.yaml plugin sets
-golden/openapi/         per-edition OpenAPI golden files
+editions.yaml           core / standard / full plugin-set declarations
+website/openapi/        per-edition OpenAPI baselines (also the docs-site API reference)
 deploy/                 docker/ (Dockerfile.server / Dockerfile.admin / nginx.conf)
                         + compose/ (compose.yaml / compose.prod.yaml)
                         + config/ (postgres RLS init, server config templates)
@@ -46,16 +46,16 @@ dzb assemble -workspace /tmp/staging -repo dragzer/notice -ref <sha> -force
 dzb validate -dir ../member -system ../system
 
 # Check contracts, edition/lock integrity and dependencies
-dzb doctor -system ../system -edition editions/full.yaml -lock release.lock.json
+dzb doctor -system ../system -edition full -lock release.lock.json
 
 # Resolve refs to commit SHAs and write release.lock.json (independent pre-resolution)
-dzb lock -edition editions/full.yaml -system-dir ../system -out release.lock.json -update
+dzb lock -edition full -system-dir ../system -out release.lock.json -update
 
 # Normalise go.mod/go.sum/pnpm-lock.yaml of an assembled workspace (also run by release CI)
 dzb settle -workspace /tmp/staging
 
-# Compare generated OpenAPI with the golden file
-dzb gen-openapi -workspace /tmp/staging -edition full -golden-dir golden/openapi
+# Compare generated OpenAPI with the baseline in website/openapi
+dzb gen-openapi -workspace /tmp/staging -edition full -golden-dir website/openapi
 ```
 
 ## Key contracts

@@ -33,7 +33,7 @@ plugin-repo/
 
 ## 仓库地址（多组织 / 多站点）
 
-`editions/<edition>.yaml` 的 `repo`、`release.lock.json` 的 `repo`、`manifest.json` 的 `dependsOnRepos` 与 `dzb assemble -repo` 均可指向不同组织或不同 Git 托管网站，支持以下写法：
+`editions.yaml` 对应 edition 条目的 `repo`、`release.lock.json` 的 `repo`、`manifest.json` 的 `dependsOnRepos` 与 `dzb assemble -repo` 均可指向不同组织或不同 Git 托管网站，支持以下写法：
 
 | 写法 | 示例 |
 | --- | --- |

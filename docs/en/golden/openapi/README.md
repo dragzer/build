@@ -1,13 +1,14 @@
-# Edition OpenAPI goldens
+# Edition OpenAPI baselines
 
 [中文](../../../zh/golden/openapi/README.md) | **English**
 
-`<edition>.json` files are generated from an assembled staging tree:
+`website/openapi/<edition>.json` files are generated from an assembled staging
+tree and serve as both the CI contract baseline and the docs-site API reference:
 
 ```bash
 dzb gen-openapi -workspace <staging> -edition <edition> \
-  -golden-dir golden/openapi -update-golden
+  -golden-dir website/openapi -update-golden
 ```
 
-See `docs/golden-sop.md` for the review/merge order. Golden files are populated
+See `docs/golden-sop.md` for the review/merge order. Baselines are populated
 from the first locked release baseline.

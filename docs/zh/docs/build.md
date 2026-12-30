@@ -30,7 +30,7 @@
 
 4. **前端**：`cd staging/admin && pnpm install --frozen-lockfile`，然后执行 `pnpm run typecheck`、测试与 `pnpm build`。
 
-5. **OpenAPI**：`dzb gen-openapi -workspace /tmp/staging -edition <name> -golden-dir golden/openapi`。切勿将装配后的源码树与 `system/api/openapi/openapi.json` 比较。
+5. **OpenAPI**：`dzb gen-openapi -workspace /tmp/staging -edition <name> -golden-dir website/openapi`。切勿将装配后的源码树与 `system/api/openapi/openapi.json` 比较。
 
 6. **二进制 / 镜像**：`deploy/docker/Dockerfile.server` 从同一份 staging 树一次构建 `admin-api` 与 `jobs-runner`（两者共用一个镜像，由 compose 的 `command:` 选择），`deploy/docker/Dockerfile.admin` 在镜像内构建 SPA 并连同 `nginx.conf` 打成 nginx 镜像；手工构建等价于 `bash deploy/scripts/deploy.sh --build-only`（`docker build -f deploy/docker/<Dockerfile> "$WORKSPACE_DIR"`）。
 

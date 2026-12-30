@@ -11,7 +11,7 @@
 # from that checkout. From v0.1.4 on the system tree no longer carries plugin
 # sources, so the previous release's staging is assembled from OLD_SYSTEM_DIR
 # plus the plugin pins in OLD_LOCK (that release's release.lock.json). The new
-# system + plugins are staged from SYSTEM_DIR and editions/full.yaml.
+# system + plugins are staged from SYSTEM_DIR and editions.yaml (full).
 set -Eeuo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
