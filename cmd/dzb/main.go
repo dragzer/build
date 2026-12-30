@@ -55,6 +55,8 @@ func main() {
 		err = cmdSettle(args)
 	case "gen-openapi":
 		err = cmdGenOpenAPI(args)
+	case "edition":
+		err = cmdEdition(args)
 	case "version", "--version", "-v":
 		v := pluginpkg.EngineVersion
 		if buildVersion != "" {
@@ -89,6 +91,7 @@ commands:
   version-check  check manifest/Meta/engine/lock version consistency
   lock           resolve refs to commit SHAs and write release.lock.json
   settle         normalise go.mod/go.sum/pnpm-lock.yaml of an assembled workspace
+  edition        inspect the single-file edition manifest (editions.yaml)
   gen-openapi    generate/compare per-edition OpenAPI golden files
   version        print the CLI contract version
 `)
@@ -362,13 +365,14 @@ func cmdNewPlugin(args []string) error {
 func cmdDoctor(args []string) error {
 	fs := newFlagSet("doctor")
 	system := fs.String("system", defaultSystemDir(), "target system checkout")
-	edition := fs.String("edition", "", "edition YAML file (editions/<name>.yaml)")
+	edition := fs.String("edition", "", "edition name in editions.yaml (or a standalone YAML path)")
+	editionFile := fs.String("edition-file", pluginpkg.DefaultEditionFile, "single-file edition manifest")
 	lock := fs.String("lock", "", "release.lock.json")
 	workspace := fs.String("workspace", "", "staging workspace whose dependency lockfile hashes are verified against -lock")
 	pluginDirFlags := multiFlag{}
 	fs.Var(&pluginDirFlags, "plugin-dir", "id=dir local plugin directory (repeatable)")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: dzb doctor -system SYSTEM_DIR [-edition FILE] [-lock FILE] [-plugin-dir id=dir]...")
+		fmt.Fprintln(os.Stderr, "usage: dzb doctor -system SYSTEM_DIR [-edition NAME] [-edition-file FILE] [-lock FILE] [-plugin-dir id=dir]...")
 	}
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -378,11 +382,12 @@ func cmdDoctor(args []string) error {
 		return err
 	}
 	rep := pluginpkg.Doctor(pluginpkg.DoctorOptions{
-		SystemDir:   *system,
-		EditionPath: *edition,
-		LockPath:    *lock,
-		PluginDirs:  pluginDirs,
-		Workspace:   *workspace,
+		SystemDir:       *system,
+		EditionSelector: *edition,
+		EditionFile:     *editionFile,
+		LockPath:        *lock,
+		PluginDirs:      pluginDirs,
+		Workspace:       *workspace,
 	})
 	for _, w := range rep.Warnings {
 		fmt.Fprintln(os.Stderr, "doctor: warning:", w)
@@ -427,9 +432,70 @@ func cmdVersionCheck(args []string) error {
 	return nil
 }
 
+func cmdEdition(args []string) error {
+	if len(args) == 0 {
+		return errors.New("usage: dzb edition <list|plugins> [-file editions.yaml] [-name NAME]")
+	}
+	sub := args[0]
+	fs := newFlagSet("edition " + sub)
+	file := fs.String("file", pluginpkg.DefaultEditionFile, "single-file edition manifest")
+	name := fs.String("name", "", "edition name (required for plugins)")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "usage: dzb edition <list|plugins> [-file editions.yaml] [-name NAME]")
+	}
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	set, err := pluginpkg.LoadEditionSet(*file)
+	if err != nil {
+		return err
+	}
+	switch sub {
+	case "list":
+		names := make([]string, 0, len(set))
+		for k := range set {
+			names = append(names, k)
+		}
+		sort.Strings(names)
+		data, err := json.Marshal(names)
+		if err != nil {
+			return err
+		}
+		fmt.Println(string(data))
+		return nil
+	case "plugins":
+		if strings.TrimSpace(*name) == "" {
+			return errors.New("-name is required for dzb edition plugins")
+		}
+		e, ok := set[*name]
+		if !ok {
+			return fmt.Errorf("edition %q not found in %s", *name, *file)
+		}
+		type pluginRef struct {
+			ID     string `json:"id"`
+			Repo   string `json:"repo"`
+			Ref    string `json:"ref"`
+			Subdir string `json:"subdir,omitempty"`
+		}
+		items := make([]pluginRef, 0, len(e.Plugins))
+		for _, p := range e.Plugins {
+			items = append(items, pluginRef{ID: p.ID, Repo: p.Repo, Ref: p.Ref, Subdir: p.Subdir})
+		}
+		data, err := json.Marshal(items)
+		if err != nil {
+			return err
+		}
+		fmt.Println(string(data))
+		return nil
+	default:
+		return fmt.Errorf("unknown edition subcommand %q (expected list or plugins)", sub)
+	}
+}
+
 func cmdLock(args []string) error {
 	fs := newFlagSet("lock")
-	edition := fs.String("edition", "", "edition YAML file (required)")
+	edition := fs.String("edition", "", "edition name in editions.yaml (or a standalone YAML path; required)")
+	editionFile := fs.String("edition-file", pluginpkg.DefaultEditionFile, "single-file edition manifest")
 	systemDir := fs.String("system-dir", defaultSystemDir(), "target system checkout")
 	systemRef := fs.String("system-ref", "", "explicit system commit SHA (default: resolve edition ref / git HEAD)")
 	pluginDirFlags := multiFlag{}
@@ -442,7 +508,7 @@ func cmdLock(args []string) error {
 	token := fs.String("token", "", "Git token for private repositories (default: $DZB_TOKEN, $GITHUB_TOKEN or $GH_TOKEN)")
 	workDir := fs.String("work-dir", "", "parent directory for the temporary staging tree")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: dzb lock -edition editions/full.yaml -system-dir SYSTEM_DIR -out release.lock.json [-update]")
+		fmt.Fprintln(os.Stderr, "usage: dzb lock -edition full [-edition-file editions.yaml] -system-dir SYSTEM_DIR -out release.lock.json [-update]")
 	}
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -475,15 +541,16 @@ func cmdLock(args []string) error {
 		}
 	}
 	lock, err := pluginpkg.BuildLock(context.Background(), pluginpkg.BuildLockOptions{
-		EditionPath: *edition,
-		SystemDir:   *systemDir,
-		SystemRef:   *systemRef,
-		PluginDirs:  pluginDirs,
-		PluginRefs:  pluginRefs,
-		BuildDir:    *buildDir,
-		BuildCommit: buildCommit,
-		Token:       tok,
-		WorkDir:     *workDir,
+		EditionSelector: *edition,
+		EditionFile:     *editionFile,
+		SystemDir:       *systemDir,
+		SystemRef:       *systemRef,
+		PluginDirs:      pluginDirs,
+		PluginRefs:      pluginRefs,
+		BuildDir:        *buildDir,
+		BuildCommit:     buildCommit,
+		Token:           tok,
+		WorkDir:         *workDir,
 	})
 	if err != nil {
 		return err

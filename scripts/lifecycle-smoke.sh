@@ -39,10 +39,10 @@ assemble_edition() {
   local edition="$1" ws="$2"
   rm -rf "$ws"
   "$DZB_BIN" staging -system "$SYSTEM_DIR" -workspace "$ws" -build-dir "$BUILD_DIR" -force >/dev/null
-  python3 - "$BUILD_DIR/editions/$edition.yaml" <<'PY' | while read -r id repo ref; do
+  python3 - "$BUILD_DIR/editions.yaml" "$edition" <<'PY' | while read -r id repo ref; do
 import sys, yaml
 doc = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
-for p in doc.get("plugins") or []:
+for p in doc["editions"][sys.argv[2]].get("plugins") or []:
     print(p["id"], p["repo"], p["ref"])
 PY
     "$DZB_BIN" assemble -workspace "$ws" -repo "$repo" -ref "$ref" -force >/dev/null

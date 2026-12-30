@@ -559,3 +559,55 @@ func TestSettleDepsNormalisesLockfiles(t *testing.T) {
 		t.Fatalf("expected error for workspace without server/go.mod")
 	}
 }
+
+func TestLoadEditionSetAndSelector(t *testing.T) {
+	setPath := filepath.Join(t.TempDir(), "editions.yaml")
+	writeFile(t, setPath, `editions:
+  core:
+    system: { repo: dragzer/system, ref: main }
+    plugins: []
+  full:
+    system: { repo: dragzer/system, ref: main }
+    plugins:
+      - id: notice
+        repo: dragzer/notice
+        ref: main
+`)
+	set, err := LoadEditionSet(setPath)
+	if err != nil {
+		t.Fatalf("LoadEditionSet: %v", err)
+	}
+	if len(set) != 2 || set["core"].Edition != "core" || set["full"].Edition != "full" {
+		t.Fatalf("unexpected edition set: %+v", set)
+	}
+	e, err := LoadEditionSelector(setPath, "full")
+	if err != nil {
+		t.Fatalf("LoadEditionSelector(full): %v", err)
+	}
+	if e.Edition != "full" || len(e.Plugins) != 1 || e.Plugins[0].ID != "notice" {
+		t.Fatalf("unexpected full edition: %+v", e)
+	}
+	if _, err := LoadEditionSelector(setPath, "unknown"); err == nil || !strings.Contains(err.Error(), "available: core, full") {
+		t.Fatalf("expected unknown edition error with available list, got %v", err)
+	}
+	legacy := filepath.Join(t.TempDir(), "standard.yaml")
+	writeFile(t, legacy, `edition: standard
+system:
+  repo: dragzer/system
+  ref: main
+plugins: []
+`)
+	e, err = LoadEditionSelector(setPath, legacy)
+	if err != nil || e.Edition != "standard" {
+		t.Fatalf("legacy path selector: %+v, %v", e, err)
+	}
+	bad := filepath.Join(t.TempDir(), "bad.yaml")
+	writeFile(t, bad, `editions:
+  full:
+    edition: standard
+    system: { repo: dragzer/system, ref: main }
+`)
+	if _, err := LoadEditionSet(bad); err == nil || !strings.Contains(err.Error(), "does not match") {
+		t.Fatalf("expected key/edition mismatch error, got %v", err)
+	}
+}

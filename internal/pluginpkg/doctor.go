@@ -10,11 +10,13 @@ import (
 
 // DoctorOptions controls Doctor.
 type DoctorOptions struct {
-	SystemDir   string
-	EditionPath string
-	LockPath    string
-	PluginDirs  map[string]string
-	Workspace   string
+	SystemDir       string
+	EditionPath     string
+	EditionSelector string
+	EditionFile     string
+	LockPath        string
+	PluginDirs      map[string]string
+	Workspace       string
 }
 
 // DoctorReport collects problems found by Doctor.
@@ -56,8 +58,7 @@ func Doctor(opts DoctorOptions) DoctorReport {
 	}
 
 	var edition *Edition
-	if strings.TrimSpace(opts.EditionPath) != "" {
-		e, err := LoadEdition(opts.EditionPath)
+	if e, loaded, err := resolveEdition(opts.EditionPath, opts.EditionSelector, opts.EditionFile); loaded {
 		if err != nil {
 			addErr("%v", err)
 		} else {

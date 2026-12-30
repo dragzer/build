@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -16,7 +17,7 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// EditionRef is a repo + human-readable ref declared in editions/<name>.yaml.
+// EditionRef is a repo + human-readable ref declared in editions.yaml.
 type EditionRef struct {
 	Repo   string `yaml:"repo"`
 	Ref    string `yaml:"ref"`
@@ -31,7 +32,7 @@ type EditionPlugin struct {
 	Subdir string `yaml:"subdir,omitempty"`
 }
 
-// Edition is the human-readable plugin set declaration (editions/<name>.yaml).
+// Edition is the human-readable plugin set declaration (an entry in editions.yaml).
 type Edition struct {
 	Edition string          `yaml:"edition"`
 	System  EditionRef      `yaml:"system"`
@@ -90,7 +91,15 @@ func IsCommitSHA(ref string) bool {
 	return commitSHAPattern.MatchString(strings.ToLower(strings.TrimSpace(ref)))
 }
 
-// LoadEdition parses an edition YAML file.
+// DefaultEditionFile is the single-file edition manifest in the build repo.
+const DefaultEditionFile = "editions.yaml"
+
+// EditionSet is the single-file edition manifest (editions.yaml).
+type EditionSet struct {
+	Editions map[string]Edition `yaml:"editions"`
+}
+
+// LoadEdition parses a standalone edition YAML file (legacy path form).
 func LoadEdition(path string) (Edition, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -103,24 +112,98 @@ func LoadEdition(path string) (Edition, error) {
 	if strings.TrimSpace(e.Edition) == "" {
 		e.Edition = strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
 	}
+	if err := validateEdition(&e, path); err != nil {
+		return Edition{}, err
+	}
+	return e, nil
+}
+
+// LoadEditionSet parses the single-file edition manifest and fills each
+// edition name from its map key.
+func LoadEditionSet(path string) (map[string]Edition, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var set EditionSet
+	if err := yaml.Unmarshal(data, &set); err != nil {
+		return nil, fmt.Errorf("parse %s: %w", path, err)
+	}
+	for name, e := range set.Editions {
+		if strings.TrimSpace(e.Edition) == "" {
+			e.Edition = name
+		}
+		if e.Edition != name {
+			return nil, fmt.Errorf("%s: edition key %q does not match edition %q", path, name, e.Edition)
+		}
+		if err := validateEdition(&e, path); err != nil {
+			return nil, err
+		}
+		set.Editions[name] = e
+	}
+	return set.Editions, nil
+}
+
+// LoadEditionSelector loads an edition by name from the single-file manifest,
+// or from a standalone YAML file path for backward compatibility.
+func LoadEditionSelector(setPath, selector string) (Edition, error) {
+	selector = strings.TrimSpace(selector)
+	if selector == "" {
+		return Edition{}, errors.New("edition name is required")
+	}
+	if strings.HasSuffix(selector, ".yaml") || strings.HasSuffix(selector, ".yml") || strings.ContainsAny(selector, `/\`) {
+		return LoadEdition(selector)
+	}
+	set, err := LoadEditionSet(setPath)
+	if err != nil {
+		return Edition{}, err
+	}
+	e, ok := set[selector]
+	if !ok {
+		names := make([]string, 0, len(set))
+		for name := range set {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		return Edition{}, fmt.Errorf("edition %q not found in %s (available: %s)", selector, setPath, strings.Join(names, ", "))
+	}
+	return e, nil
+}
+
+func resolveEdition(editionPath, selector, editionFile string) (Edition, bool, error) {
+	if strings.TrimSpace(selector) != "" {
+		if strings.TrimSpace(editionFile) == "" {
+			editionFile = DefaultEditionFile
+		}
+		e, err := LoadEditionSelector(editionFile, selector)
+		return e, true, err
+	}
+	if strings.TrimSpace(editionPath) != "" {
+		e, err := LoadEdition(editionPath)
+		return e, true, err
+	}
+	return Edition{}, false, nil
+}
+
+func validateEdition(e *Edition, source string) error {
 	if strings.TrimSpace(e.System.Repo) == "" {
-		return Edition{}, fmt.Errorf("%s: system.repo is required", path)
+		return fmt.Errorf("%s: system.repo is required", source)
 	}
 	seen := map[string]bool{}
 	for i := range e.Plugins {
 		p := &e.Plugins[i]
 		if !ValidID(p.ID) {
-			return Edition{}, fmt.Errorf("%s: invalid plugin id %q", path, p.ID)
+			return fmt.Errorf("%s: invalid plugin id %q", source, p.ID)
 		}
 		if seen[p.ID] {
-			return Edition{}, fmt.Errorf("%s: plugin %q listed twice", path, p.ID)
+			return fmt.Errorf("%s: plugin %q listed twice", source, p.ID)
 		}
 		seen[p.ID] = true
 		if strings.TrimSpace(p.Repo) == "" {
-			return Edition{}, fmt.Errorf("%s: plugin %q missing repo", path, p.ID)
+			return fmt.Errorf("%s: plugin %q missing repo", source, p.ID)
 		}
 	}
-	return e, nil
+	return nil
 }
 
 // LoadLock reads and validates a release.lock.json.
@@ -258,23 +341,25 @@ func ManifestDigest(data []byte) string {
 
 // BuildLockOptions controls BuildLock.
 type BuildLockOptions struct {
-	EditionPath string
-	SystemDir   string
-	SystemRepo  string
-	SystemRef   string            // explicit commit SHA; empty resolves HEAD of SystemDir
-	PluginDirs  map[string]string // optional local plugin directories (id → dir)
-	PluginRefs  map[string]string // explicit commit SHAs for local plugin dirs
-	BuildDir    string
-	BuildCommit string
-	Token       string
-	WorkDir     string // optional parent dir for the staging tree
+	EditionPath     string
+	EditionSelector string
+	EditionFile     string
+	SystemDir       string
+	SystemRepo      string
+	SystemRef       string            // explicit commit SHA; empty resolves HEAD of SystemDir
+	PluginDirs      map[string]string // optional local plugin directories (id → dir)
+	PluginRefs      map[string]string // explicit commit SHAs for local plugin dirs
+	BuildDir        string
+	BuildCommit     string
+	Token           string
+	WorkDir         string // optional parent dir for the staging tree
 }
 
 // BuildLock performs the independent pre-resolution step: resolve every
 // repo/ref to a commit SHA, assemble into a fresh staging tree, merge
 // Go/npm dependencies, and record the resulting lockfile hashes.
 func BuildLock(ctx context.Context, opts BuildLockOptions) (LockFile, error) {
-	edition, err := LoadEdition(opts.EditionPath)
+	edition, _, err := resolveEdition(opts.EditionPath, opts.EditionSelector, opts.EditionFile)
 	if err != nil {
 		return LockFile{}, err
 	}

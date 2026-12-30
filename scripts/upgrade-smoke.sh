@@ -60,10 +60,10 @@ assemble_edition() {
   local system="$1" ws="$2" edition="$3" label="$4" cli="$5" build_dir="$6"
   rm -rf "$ws"
   "$cli" staging -system "$system" -workspace "$ws" -build-dir "$build_dir" -force >/dev/null
-  python3 - "$edition" <<'PY' | while read -r id repo ref; do
+  python3 - "$build_dir/editions.yaml" "$edition" <<'PY' | while read -r id repo ref; do
 import sys, yaml
 doc = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
-for p in doc.get("plugins") or []:
+for p in doc["editions"][sys.argv[2]].get("plugins") or []:
     print(p["id"], p["repo"], p["ref"])
 PY
     "$cli" assemble -workspace "$ws" -repo "$repo" -ref "$ref" -build-dir "$build_dir" -force >/dev/null
@@ -130,7 +130,7 @@ else
   build_images old "$OLD_WS" "$OLD_BUILD_DIR/targets" "$OLD_LAYOUT"
 fi
 log "building new full-edition staging and images"
-assemble_edition "$SYSTEM_DIR" "$NEW_WS" "$BUILD_DIR/editions/full.yaml" "new full staging" "$DZB_BIN" "$BUILD_DIR"
+assemble_edition "$SYSTEM_DIR" "$NEW_WS" "full" "new full staging" "$DZB_BIN" "$BUILD_DIR"
 build_new_images new "$NEW_WS"
 
 SMOKE_WORKSPACE="$NEW_WS"

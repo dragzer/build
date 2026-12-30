@@ -96,12 +96,11 @@ jobs:
         run: |
           set -euo pipefail
           dzb staging -system system -workspace "$WORKSPACE_DIR" -force
-          plugins=$(python3 -c "import yaml,sys; d=yaml.safe_load(open('build/editions/${{ matrix.edition }}.yaml')); print(' '.join(p['id'] for p in (d.get('plugins') or [])))")
-          for id in $plugins; do
-            repo=$(python3 -c "import yaml; d=yaml.safe_load(open('build/editions/${{ matrix.edition }}.yaml')); print([p['repo'] for p in d['plugins'] if p['id']=='$id'][0])")
-            ref=$(python3 -c "import yaml; d=yaml.safe_load(open('build/editions/${{ matrix.edition }}.yaml')); print([p['ref'] for p in d['plugins'] if p['id']=='$id'][0])")
-            dzb assemble -workspace "$WORKSPACE_DIR" -repo "$repo" -ref "$ref" -include-tests -force
-          done
+          dzb edition plugins -file build/editions.yaml -name "${{ matrix.edition }}" \
+            | python3 -c "import json,sys; [print(p['id'], p['repo'], p['ref']) for p in json.load(sys.stdin)]" \
+            | while read -r id repo ref; do
+              dzb assemble -workspace "$WORKSPACE_DIR" -repo "$repo" -ref "$ref" -include-tests -force
+            done
           cat "$WORKSPACE_DIR/.dragz-assemble-manifest.json"
 
       - name: Backend checks and tests

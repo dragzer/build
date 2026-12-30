@@ -1,6 +1,0 @@
-# core edition: only the system host, no business plugins.
-edition: core
-system:
-  repo: dragzer/system
-  ref: main
-plugins: []

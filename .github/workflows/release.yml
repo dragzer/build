@@ -82,7 +82,7 @@ jobs:
         run: |
           set -euo pipefail
           lock="${{ inputs.lock || 'release.lock.json' }}"
-          dzb doctor -system system -edition "editions/${{ steps.meta.outputs.edition }}.yaml" -lock "$lock"
+          dzb doctor -system system -edition "${{ steps.meta.outputs.edition }}" -edition-file editions.yaml -lock "$lock"
 
       - name: Assemble locked plugins
         run: |

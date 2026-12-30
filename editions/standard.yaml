@@ -1,9 +1,0 @@
-# standard edition: system + notice plugin.
-edition: standard
-system:
-  repo: dragzer/system
-  ref: main
-plugins:
-  - id: notice
-    repo: dragzer/notice
-    ref: main
