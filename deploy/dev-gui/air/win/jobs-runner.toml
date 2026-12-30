@@ -7,7 +7,7 @@ tmp_dir = ".air-jobs-runner"
 [build]
   cmd = "go build -buildvcs=false -o .air-jobs-runner/jobs-runner.exe ./cmd/jobs-runner"
   bin = ".air-jobs-runner/jobs-runner.exe"
-  # Rendered by deploy/scripts/dev.ps1 from deploy/.env (host loopback DSNs).
+  # Rendered by dev-gui (src/infra.rs) from deploy/.env (host loopback DSNs).
   args_bin = ["-f", ".dev-local/jobs-runner.yaml"]
   delay = 500
   exclude_dir = ["docs", "tmp", "bin", ".air-admin-api", ".air-jobs-runner", ".dev-local", "node_modules"]

@@ -1,4 +1,5 @@
 use crate::config::{self, Paths};
+use crate::infra::{self, InfraOptions};
 use chrono::Local;
 use std::collections::HashMap;
 use std::ffi::OsStr;
@@ -16,7 +17,7 @@ use std::time::Duration;
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+pub(crate) const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const SERVICE_NAMES: [&str; 4] = ["devsync", "admin-api", "jobs-runner", "vite"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -166,8 +167,12 @@ impl Runtime {
         self.air.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    fn log(&self, tab: Tab, msg: impl Into<String>) {
+    pub(crate) fn log(&self, tab: Tab, msg: impl Into<String>) {
         log_to(&self.tx, tab, msg);
+    }
+
+    pub(crate) fn watch(&self, child: &mut Child, tab: Tab) {
+        watch_outputs(child, tab, &self.tx);
     }
 }
 
@@ -185,7 +190,7 @@ fn log_to(tx: &Sender<LogMsg>, tab: Tab, msg: impl Into<String>) {
     });
 }
 
-fn make_cmd(
+pub(crate) fn make_cmd(
     exe: impl AsRef<OsStr>,
     args: &[String],
     cwd: &Path,
@@ -205,7 +210,7 @@ fn make_cmd(
 }
 
 /// Base environment for spawned steps: Go bin dir prepended to PATH.
-fn base_env() -> Vec<(&'static str, String)> {
+pub(crate) fn base_env() -> Vec<(&'static str, String)> {
     let go_bin = std::env::var_os("USERPROFILE")
         .map(|home| PathBuf::from(home).join("go").join("bin"))
         .unwrap_or_else(|| PathBuf::from(r"C:\go\bin"));
@@ -490,37 +495,26 @@ fn start_stack(rt: &Runtime, paths: &Paths, sel: &Selection) -> Result<(), Strin
         devsync_plugins = plugins.join(",");
     }
 
-    // ---- infra: postgres/redis, migrations, config rendering (dev.ps1) ----
+    // ---- infra: postgres/redis, migrations, config rendering ----
     rt.log(
         Tab::Deploy,
-        "==> infra: postgres/redis, migrations, config rendering (dev.ps1)",
+        "==> infra: postgres/redis, migrations, config rendering",
     );
-    let mut args = vec![
-        "-NoProfile".into(),
-        "-ExecutionPolicy".into(),
-        "Bypass".into(),
-        "-File".into(),
-        paths
-            .deploy
-            .join("scripts")
-            .join("dev.ps1")
-            .display()
-            .to_string(),
-    ];
-    if sel.no_migrate {
-        args.push("--no-migrate".into());
-    }
-    if !devsync_plugins.is_empty() {
-        args.push("--enable-plugins".into());
-        args.push(devsync_plugins.clone());
-    }
-    let mut stack_env = env.clone();
-    stack_env.push(("STACK_ROOT", stack.display().to_string()));
-    let mut child = make_cmd("powershell.exe", &args, &paths.deploy, &stack_env)
-        .spawn()
-        .map_err(|e| format!("spawn dev.ps1: {e}"))?;
-    watch_outputs(&mut child, Tab::Deploy, &rt.tx);
-    wait_child(child, "dev.ps1")?;
+    infra::run(
+        rt,
+        &paths.deploy,
+        &InfraOptions {
+            down: false,
+            no_migrate: sel.no_migrate,
+            enable_plugins: devsync_plugins
+                .split(',')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .collect(),
+            stack: stack.clone(),
+        },
+    )?;
 
     // ---- air ----
     let air = match which("air", &paths.build, &env) {
@@ -691,30 +685,17 @@ fn stop_stack(rt: &Runtime, paths: &Paths) -> Result<(), String> {
         }
     }
 
-    rt.log(Tab::Deploy, "==> dev.ps1 --down (stop infra)");
-    let args = vec![
-        "-NoProfile".into(),
-        "-ExecutionPolicy".into(),
-        "Bypass".into(),
-        "-File".into(),
-        paths
-            .deploy
-            .join("scripts")
-            .join("dev.ps1")
-            .display()
-            .to_string(),
-        "--down".into(),
-    ];
-    let mut child = make_cmd("powershell.exe", &args, &paths.deploy, &env)
-        .spawn()
-        .map_err(|e| format!("spawn dev.ps1 --down: {e}"))?;
-    watch_outputs(&mut child, Tab::Deploy, &rt.tx);
-    let status = child.wait().map_err(|e| format!("dev.ps1 --down: {e}"))?;
-    let code = status.code().unwrap_or(-1);
-    rt.log(
-        Tab::Deploy,
-        format!("==> dev stack stopped (dev.ps1 exit {code})"),
-    );
+    infra::run(
+        rt,
+        &paths.deploy,
+        &InfraOptions {
+            down: true,
+            no_migrate: false,
+            enable_plugins: Vec::new(),
+            stack: rt.stack_path().unwrap_or_else(|| paths.root.join("system")),
+        },
+    )?;
+    rt.log(Tab::Deploy, "==> dev stack stopped");
     Ok(())
 }
 
@@ -800,11 +781,7 @@ pub fn stop_service_async(rt: Runtime, paths: Paths, name: &'static str) {
         let env = base_env();
         match name {
             "admin-api" | "jobs-runner" | "devsync" => {
-                let args = vec![
-                    "/IM".to_string(),
-                    format!("{name}.exe"),
-                    "/F".to_string(),
-                ];
+                let args = vec!["/IM".to_string(), format!("{name}.exe"), "/F".to_string()];
                 let _ = make_cmd("taskkill", &args, &paths.build, &env).output();
             }
             "vite" => kill_port(&paths, &env, ":5279"),

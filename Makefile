@@ -1,6 +1,7 @@
 # Thin wrapper around deploy/scripts/*.sh — run `make help`.
 #   make up                     build images from the staging tree and start the stack
 #   make deploy TAG=v1.2.0      production: pull registry images and roll them out
+# Dev hot reload is driven by build/bin/dev-gui.exe on the Windows host (see docs/zh/docs/deploy.md).
 # Override WORKSPACE_DIR / ENV_FILE on the command line when needed:
 #   make up WORKSPACE_DIR=/path/to/staging ENV_FILE=/etc/dragz/.env
 
@@ -11,7 +12,7 @@ WORKSPACE_DIR ?= $(abspath $(CURDIR)/../system)
 ENV_FILE ?= $(CURDIR)/deploy/.env
 export WORKSPACE_DIR ENV_FILE
 
-.PHONY: help env build up down dev dev-down ps logs migrate healthcheck backup restore rollback deploy prod-down clean
+.PHONY: help env build up down ps logs migrate healthcheck backup restore rollback deploy prod-down clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -27,12 +28,6 @@ up: ## Build (when needed) and start the full stack
 
 down: ## Stop the stack (volumes are kept)
 	bash deploy/scripts/deploy.sh --down
-
-dev: ## Dev stack with air hot reload for the backend (follows logs)
-	bash deploy/scripts/dev.sh
-
-dev-down: ## Stop the dev stack (volumes are kept)
-	bash deploy/scripts/dev.sh --down
 
 ps: ## Show stack containers and health
 	bash deploy/scripts/deploy.sh --ps

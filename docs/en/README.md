@@ -85,8 +85,10 @@ dzb gen-openapi -workspace /tmp/staging -edition full -golden-dir website/openap
   spawns Windows-native air (admin-api/jobs-runner) plus Vite with tabbed logs
   inside the GUI, while postgres/redis run in WSL Docker (Raw, manual plugin
   selection and `editions.yaml` modes are also available; Stop ends the whole
-  stack; `deploy/scripts/dev.ps1` / `dev.sh` only manage infra and host configs,
-  with the plugin list passed via `--enable-plugins`); k3s manifests live in `deploy/k8s/` with their own `README.md`.
+  stack; infra orchestration (WSL Docker, migrations, plugin enabling and host
+  config rendering) is inlined in `deploy/dev-gui/src/infra.rs`, also available
+  headlessly via `build/bin/dev-gui.exe --infra-up` / `--infra-down`); k3s
+  manifests live in `deploy/k8s/` with their own `README.md`.
 - **Lockfile**: `release.lock.json` is produced only by `dzb lock`
   (refs resolved to full commit SHAs, merged go.mod/go.sum/pnpm-lock.yaml
   hashes recorded). Builds verify hashes and never rewrite the lock.

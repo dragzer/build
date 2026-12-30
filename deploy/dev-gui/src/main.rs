@@ -2,16 +2,19 @@
 
 mod config;
 mod i18n;
+mod infra;
 mod orchestrate;
 mod theme;
 mod ui;
 
 use crate::config::{discover_editions, discover_plugins, Paths};
 use crate::i18n::Lang;
+use crate::infra::InfraOptions;
 use crate::orchestrate::{stamp, LogMsg, Mode, Phase, Runtime, Selection, Tab};
 use crate::theme::ThemeChoice;
 use eframe::egui;
 use std::env;
+use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
@@ -173,15 +176,88 @@ fn tab_index(tab: Tab) -> usize {
     Tab::ALL.iter().position(|t| *t == tab).unwrap_or(0)
 }
 
+/// Headless entrypoint for the dev infrastructure steps (no GUI window):
+///   dev-gui.exe --infra-up [--no-migrate] [--enable-plugins a,b] [--stack-root <dir>]
+///   dev-gui.exe --infra-down [--stack-root <dir>]
+fn run_infra_cli(paths: &Paths, args: &[String]) -> eframe::Result {
+    let down = args.iter().any(|a| a == "--infra-down");
+    let mut no_migrate = false;
+    let mut enable_plugins = String::new();
+    let mut stack_root = None;
+    let mut idx = 0;
+    while idx < args.len() {
+        match args[idx].as_str() {
+            "--infra-up" | "--infra-down" => {}
+            "--no-migrate" => no_migrate = true,
+            "--enable-plugins" => {
+                idx += 1;
+                enable_plugins = args.get(idx).cloned().unwrap_or_default();
+            }
+            "--stack-root" => {
+                idx += 1;
+                stack_root = args.get(idx).map(PathBuf::from);
+            }
+            other if other.starts_with("--enable-plugins=") => {
+                enable_plugins = other.trim_start_matches("--enable-plugins=").to_string();
+            }
+            other if other.starts_with("--stack-root=") => {
+                stack_root = Some(PathBuf::from(other.trim_start_matches("--stack-root=")));
+            }
+            other => {
+                eprintln!("unknown option: {other}");
+                std::process::exit(2);
+            }
+        }
+        idx += 1;
+    }
+    let stack = stack_root.unwrap_or_else(|| paths.root.join("system"));
+    let (rt, rx) = Runtime::new(paths, false);
+    let result = infra::run(
+        &rt,
+        &paths.deploy,
+        &InfraOptions {
+            down,
+            no_migrate,
+            enable_plugins: enable_plugins
+                .split(',')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .collect(),
+            stack,
+        },
+    );
+    while let Ok(msg) = rx.try_recv() {
+        let line = if msg.stamped {
+            stamp(&msg.line)
+        } else {
+            msg.line
+        };
+        println!("{line}");
+    }
+    if let Err(e) = result {
+        eprintln!("xx {e}");
+        std::process::exit(1);
+    }
+    Ok(())
+}
+
 fn main() -> eframe::Result {
     let paths = Paths::resolve();
-    if env::args().any(|a| a == "--ui-check") {
+    let args: Vec<String> = env::args().skip(1).collect();
+    if args.iter().any(|a| a == "--ui-check") {
         println!(
             "UI OK ({} plugins, {} editions)",
             discover_plugins(&paths.root).len(),
             discover_editions(&paths.build).len()
         );
         return Ok(());
+    }
+    if args
+        .iter()
+        .any(|a| a == "--infra-up" || a == "--infra-down")
+    {
+        return run_infra_cli(&paths, &args);
     }
 
     // Rasterized from build/website/static/favicon.svg; also embedded into the

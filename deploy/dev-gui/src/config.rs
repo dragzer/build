@@ -13,7 +13,7 @@ pub struct Paths {
 
 impl Paths {
     /// Env vars override the paths; otherwise locate the `build` directory by
-    /// walking up from the exe until `deploy/scripts/dev.ps1` is found. Works
+    /// walking up from the exe until `deploy/dev-gui/build.sh` is found. Works
     /// from `build/bin/dev-gui.exe` or the cargo target.
     pub fn resolve() -> Self {
         let (deploy, build, root, config_dir) = match (
@@ -80,7 +80,7 @@ impl Paths {
 fn find_build_dir(start: &Path) -> Option<PathBuf> {
     let mut cur = Some(start);
     while let Some(p) = cur {
-        if p.join("deploy").join("scripts").join("dev.ps1").is_file() {
+        if p.join("deploy").join("dev-gui").join("build.sh").is_file() {
             return Some(p.to_path_buf());
         }
         cur = p.parent();
@@ -122,7 +122,8 @@ pub fn discover_editions(build: &Path) -> Vec<String> {
         if !in_editions {
             continue;
         }
-        if !line.starts_with(' ') && !line.trim().is_empty() && !line.trim_start().starts_with('#') {
+        if !line.starts_with(' ') && !line.trim().is_empty() && !line.trim_start().starts_with('#')
+        {
             break;
         }
         if line.starts_with("  ") && !line.starts_with("   ") {
@@ -154,7 +155,8 @@ pub fn parse_edition_plugins(build: &Path, edition: &str) -> Result<Vec<String>,
         if !in_editions {
             continue;
         }
-        if !line.starts_with(' ') && !line.trim().is_empty() && !line.trim_start().starts_with('#') {
+        if !line.starts_with(' ') && !line.trim().is_empty() && !line.trim_start().starts_with('#')
+        {
             break;
         }
         if line.starts_with("  ") && !line.starts_with("   ") {
