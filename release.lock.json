@@ -3,15 +3,15 @@
   "edition": "full",
   "system": {
     "repo": "dragzer/system",
-    "ref": "5cd03e57a48bdb129ed91cb47e3074cb9cf4faf9"
+    "ref": "093744da22761b4f428ce0c410a62720c04fc4a7"
   },
   "plugins": [
     {
       "id": "member",
       "repo": "dragzer/member",
-      "ref": "4e836cb717c975db4d4c3bbe0f0d912094cee3d1",
+      "ref": "510b6a14cdf26304c2200fdc63787dfae4d840fa",
       "version": "0.1.0",
-      "manifestSha256": "1c90f9fc749d64817ec2895f101b6db76c61bad82245203d2f615c546127e49a",
+      "manifestSha256": "a6a7d8e30cd386b969fcb09bad8acef0496502f2a249dcd32ad6f8a6d7ab5b9b",
       "dependsOn": [
         "system"
       ]
@@ -19,9 +19,19 @@
     {
       "id": "notice",
       "repo": "dragzer/notice",
-      "ref": "e9bb75d769b28103b382b54fc86c2f6c0a6e0872",
+      "ref": "2d7585dc119d79634eeaaf4dcdc012b45f346c0b",
       "version": "0.1.0",
-      "manifestSha256": "091f830c32b52569b67afbe51461434a3e4aa350934b6da8f9fa6adb2ab0d7c7",
+      "manifestSha256": "d560a4a55617632da5d44108d556be5e420729da92a3aa7bdef9db244db16d49",
+      "dependsOn": [
+        "system"
+      ]
+    },
+    {
+      "id": "social",
+      "repo": "dragzer/social",
+      "ref": "89a977c4299b0091308d9c1110dfc345b13c9644",
+      "version": "0.1.0",
+      "manifestSha256": "8989994de456982a674dff8627bef8755df6fe462aa056737e8c8b611b9a597b",
       "dependsOn": [
         "system"
       ]
