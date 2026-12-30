@@ -84,9 +84,7 @@ pub(crate) struct Palette {
     pub accent: Color32,
     pub accent_bg: Color32,
     pub green: Color32,
-    pub green_bg: Color32,
     pub amber: Color32,
-    pub amber_bg: Color32,
     pub red: Color32,
     pub terminal_bg: Color32,
 }
@@ -103,9 +101,7 @@ const DARK: Palette = Palette {
     accent: Color32::from_rgb(47, 129, 247),
     accent_bg: Color32::from_rgb(26, 62, 112),
     green: Color32::from_rgb(34, 197, 94),
-    green_bg: Color32::from_rgb(18, 53, 36),
     amber: Color32::from_rgb(245, 158, 11),
-    amber_bg: Color32::from_rgb(58, 42, 18),
     red: Color32::from_rgb(239, 68, 68),
     terminal_bg: Color32::from_rgb(11, 14, 19),
 };
@@ -122,9 +118,7 @@ const LIGHT: Palette = Palette {
     accent: Color32::from_rgb(37, 99, 235),
     accent_bg: Color32::from_rgb(219, 234, 254),
     green: Color32::from_rgb(22, 163, 74),
-    green_bg: Color32::from_rgb(220, 252, 231),
     amber: Color32::from_rgb(217, 119, 6),
-    amber_bg: Color32::from_rgb(254, 243, 199),
     red: Color32::from_rgb(220, 38, 38),
     terminal_bg: Color32::from_rgb(248, 250, 252),
 };

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the egui dev console and stage the exe + air configs into build/bin
-# (alongside dzb.exe / devsync.exe).
+# (alongside dzb.exe).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
