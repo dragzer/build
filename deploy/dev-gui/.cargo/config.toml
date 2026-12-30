@@ -1,0 +1,3 @@
+# Keep build artifacts out of the source tree (build/bin is gitignored).
+[build]
+target-dir = "../../bin/.dev-gui-target"

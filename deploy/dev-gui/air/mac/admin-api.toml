@@ -1,0 +1,23 @@
+# air config for the macOS-host admin-api (build/bin/dev-gui/air/mac/admin-api.toml).
+# Runs natively on macOS so file edits in WorkBuddy / IDE are watched
+# without adding a Linux/WSL directory. Working directory: <STACK_ROOT>/server.
+root = "."
+tmp_dir = ".air-admin-api"
+
+[build]
+  cmd = "go build -buildvcs=false -o .air-admin-api/admin-api ./cmd/admin-api"
+  bin = ".air-admin-api/admin-api"
+  # Rendered by deploy/scripts/dev.sh from deploy/.env (host loopback DSNs).
+  args_bin = ["-f", ".dev-local/admin-api.yaml"]
+  delay = 500
+  exclude_dir = ["docs", "tmp", "bin", ".air-admin-api", ".air-jobs-runner", ".dev-local", "node_modules"]
+  exclude_regex = ["_test\\.go$"]
+  include_ext = ["go", "sql", "yaml", "json"]
+  poll = false
+  stop_on_error = true
+
+[log]
+  time = true
+
+[misc]
+  clean_on_exit = true

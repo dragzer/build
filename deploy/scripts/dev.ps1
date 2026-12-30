@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Windows-host dev orchestration for deploy/dev.bat.
+    Windows-host dev orchestration for build/bin/dev-gui.exe.
 
 .DESCRIPTION
     Windows counterpart of scripts/dev.sh: every step runs as a Windows host
@@ -11,10 +11,10 @@
       dev.ps1                 start infra, migrate, enable plugins, render host configs
       dev.ps1 --down          stop infra and remove the rendered configs
       dev.ps1 --no-migrate    skip migrate
-      dev.ps1 --enable-plugins notice,member   override the plugin list
+      dev.ps1 --enable-plugins notice,member   mark plugins enabled in sys_plugin
 
     STACK_ROOT (Windows path of the raw ../system checkout or the assembled
-    staging tree) comes from the environment set by dev.bat; otherwise it
+    staging tree) comes from the environment set by dev-gui; otherwise it
     falls back to WORKSPACE_DIR or ../system.
 
     Migrations, role setup and plugin enabling talk to the containerized
@@ -28,7 +28,6 @@ $DeployDir  = Split-Path -Parent $ScriptsDir
 $BuildDir   = Split-Path -Parent $DeployDir
 $EnvFile    = Join-Path $DeployDir '.env'
 $ComposeFile = Join-Path $DeployDir 'compose\compose.yaml'
-$EnabledFile = Join-Path $DeployDir '.dev-enabled-plugins'
 
 function Log($m)  { Write-Host ("==> {0}" -f $m) -ForegroundColor Cyan }
 function Ok($m)   { Write-Host ("  ok {0}" -f $m) -ForegroundColor Green }
@@ -237,7 +236,6 @@ if ($Down) {
     if (Test-Path -LiteralPath $DevLocalDir) {
         Remove-Item -LiteralPath $DevLocalDir -Recurse -Force
     }
-    if (Test-Path -LiteralPath $EnabledFile) { Remove-Item -LiteralPath $EnabledFile -Force }
     Ok 'dev infra stopped (volumes kept)'
     exit 0
 }
@@ -318,9 +316,6 @@ if (-not $NoMigrate) {
 
 # --- enable assembled plugins in sys_plugin (before admin-api boots) ---
 $EnablePlugins = $EnablePluginsArg
-if (-not $EnablePlugins -and (Test-Path -LiteralPath $EnabledFile)) {
-    $EnablePlugins = ([System.IO.File]::ReadAllLines($EnabledFile) | Select-Object -First 1)
-}
 if ($EnablePlugins) {
     $ids = @()
     foreach ($part in ($EnablePlugins -split ',')) {

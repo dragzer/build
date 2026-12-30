@@ -2,7 +2,7 @@
 # Start local dev infrastructure (postgres + redis) in Docker and render
 # Windows-host runtime configs for air.
 #
-# Windows no longer calls this script: deploy/dev.bat drives scripts/dev.ps1,
+# Windows no longer calls this script: build/bin/dev-gui.exe drives scripts/dev.ps1,
 # which runs every step as a Windows host process and only shells into
 # `wsl docker` for the container calls. dev.sh remains for manual runs from
 # inside WSL and for CI.
@@ -13,13 +13,13 @@
 #   bash deploy/scripts/dev.sh --enable-plugins notice,member
 #                                           # mark compiled-in plugins enabled in sys_plugin
 #
-# STACK_ROOT is passed in as an environment variable by dev.bat (POSIX path of
-# the raw ../system checkout or the assembled staging tree); otherwise it falls
-# back to resolve_stack_root (WORKSPACE_DIR or ../system).
+# STACK_ROOT is passed in as an environment variable (POSIX path of the raw
+# ../system checkout or the assembled staging tree); otherwise it falls back to
+# resolve_stack_root (WORKSPACE_DIR or ../system).
 #
-# Go processes are NOT run in Docker: deploy/dev.bat runs admin-api and
-# jobs-runner natively on Windows under air so edits made in Windows / WorkBuddy
-# are watched directly (no WSL directory needs to be added to the IDE).
+# Go processes are NOT run in Docker: dev-gui runs admin-api and jobs-runner
+# natively on Windows under air so edits made in Windows / WorkBuddy are watched
+# directly (no WSL directory needs to be added to the IDE).
 set -Eeuo pipefail
 # shellcheck source=deploy/scripts/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
@@ -47,21 +47,15 @@ require_docker
 load_env
 
 dev_local="$STACK_ROOT/server/.dev-local"
-enabled_plugins_file="$DEPLOY_DIR/.dev-enabled-plugins"
 
 case "$ACTION" in
   down)
     compose down
-    rm -rf "$dev_local" "$enabled_plugins_file"
+    rm -rf "$dev_local"
     ok "dev infra stopped (volumes kept)"
     exit 0
     ;;
 esac
-
-# dev.bat writes the assembled plugin list here; --enable-plugins overrides it.
-if [ -z "$ENABLE_PLUGINS" ] && [ -f "$enabled_plugins_file" ]; then
-  ENABLE_PLUGINS="$(head -n1 "$enabled_plugins_file")"
-fi
 
 # Mark compiled-in plugins enabled before admin-api boots: RunStartup then
 # applies their migrations, menus, tenant settings and scheduled-job seeds.
@@ -70,7 +64,6 @@ enable_plugins() {
   local ids=() clean=() id
   IFS=',' read -r -a ids <<< "$ENABLE_PLUGINS"
   for id in "${ids[@]}"; do
-    # .dev-enabled-plugins is written by Windows echo (CRLF), so strip \r too.
     id="$(printf '%s' "$id" | tr -d '[:space:]')"
     [[ "$id" =~ ^[a-z][a-z0-9]{2,15}$ ]] || die "invalid plugin id: $id"
     clean+=("$id")
@@ -148,4 +141,4 @@ render_host_configs
 ok "dev infra is ready"
 note "stack root -> $STACK_ROOT"
 note "postgres -> 127.0.0.1:${DB_PORT:-5432}   redis -> 127.0.0.1:${REDIS_PORT:-6379}"
-note "next: run deploy/dev.bat on Windows to start admin-api + jobs-runner under air"
+note "next: run build/bin/dev-gui.exe on Windows to start admin-api + jobs-runner under air"

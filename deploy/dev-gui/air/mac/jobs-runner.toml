@@ -1,0 +1,23 @@
+# air config for the macOS-host jobs-runner (build/bin/dev-gui/air/mac/jobs-runner.toml).
+# Same source tree and generated config directory as admin-api; only the build
+# target and runtime config differ. Working directory: <STACK_ROOT>/server.
+root = "."
+tmp_dir = ".air-jobs-runner"
+
+[build]
+  cmd = "go build -buildvcs=false -o .air-jobs-runner/jobs-runner ./cmd/jobs-runner"
+  bin = ".air-jobs-runner/jobs-runner"
+  # Rendered by deploy/scripts/dev.sh from deploy/.env (host loopback DSNs).
+  args_bin = ["-f", ".dev-local/jobs-runner.yaml"]
+  delay = 500
+  exclude_dir = ["docs", "tmp", "bin", ".air-admin-api", ".air-jobs-runner", ".dev-local", "node_modules"]
+  exclude_regex = ["_test\\.go$"]
+  include_ext = ["go", "sql", "yaml", "json"]
+  poll = false
+  stop_on_error = true
+
+[log]
+  time = true
+
+[misc]
+  clean_on_exit = true

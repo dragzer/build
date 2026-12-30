@@ -78,13 +78,15 @@ dzb gen-openapi -workspace /tmp/staging -edition full -golden-dir website/openap
   (`make help`): `make up` builds and starts the stack, `make migrate` /
   `backup` / `restore` / `rollback`, `make deploy TAG=v1.2.0` rolls out the
   prebuilt registry images through `compose.prod.yaml`. For hot reload use
-  `deploy/dev.bat` (Windows): with no arguments it auto-discovers every sibling
+  `build/bin/dev-gui.exe` (source `deploy/dev-gui/`, built by
+  `bash deploy/dev-gui/build.sh`): by default it auto-discovers every sibling
   repo with a root `manifest.json`, re-assembles the staging tree, starts devsync
   to mirror live server edits from the original system/notice/member trees, and
-  restarts Windows-native air (admin-api/jobs-runner) plus Vite, while
-  postgres/redis run in WSL Docker (`--raw` uses the original `../system`; `--edition full` /
-  `--plugins` override the plugin set; `--down` stops all;
-  `deploy/scripts/dev.sh` only manages infra and host configs); k3s manifests live in `deploy/k8s/` with their own `README.md`.
+  spawns Windows-native air (admin-api/jobs-runner) plus Vite with tabbed logs
+  inside the GUI, while postgres/redis run in WSL Docker (Raw, manual plugin
+  selection and `editions.yaml` modes are also available; Stop ends the whole
+  stack; `deploy/scripts/dev.ps1` / `dev.sh` only manage infra and host configs,
+  with the plugin list passed via `--enable-plugins`); k3s manifests live in `deploy/k8s/` with their own `README.md`.
 - **Lockfile**: `release.lock.json` is produced only by `dzb lock`
   (refs resolved to full commit SHAs, merged go.mod/go.sum/pnpm-lock.yaml
   hashes recorded). Builds verify hashes and never rewrite the lock.
