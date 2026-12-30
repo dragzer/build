@@ -125,7 +125,7 @@ jobs:
           set -euo pipefail
           (cd "$WORKSPACE_DIR/server" && go run ./cmd/gen-api \
             -edition ${{ matrix.edition }} \
-            -golden-dir "$BUILD_DIR/golden/openapi")
+            -golden-dir "$BUILD_DIR/website/openapi")
 
       - name: Frontend install, typecheck and tests
         working-directory: staging/admin

@@ -103,7 +103,7 @@ jobs:
           set -euo pipefail
           go build ./...
           go test ./...
-          go run ./cmd/gen-api -edition "${{ steps.meta.outputs.edition }}" -golden-dir "$GITHUB_WORKSPACE/golden/openapi"
+          go run ./cmd/gen-api -edition "${{ steps.meta.outputs.edition }}" -golden-dir "$GITHUB_WORKSPACE/website/openapi"
 
   build-and-publish:
     needs: verify
@@ -221,8 +221,8 @@ jobs:
           set -euo pipefail
           mkdir -p dist/release
           edition="${{ needs.verify.outputs.edition }}"
-          (cd staging/server && go run ./cmd/gen-api -edition "$edition" -out "$GITHUB_WORKSPACE/dist/release/openapi-$edition.json")
-          cp system/server/api/openapi/openapi.json dist/release/openapi-core.json
+          cp "website/openapi/$edition.json" "dist/release/openapi-$edition.json"
+          cp "website/openapi/core.json" "dist/release/openapi-core.json"
           ls -l dist/release/openapi-*.json
 
       - name: Release BOM and SBOM
