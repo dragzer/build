@@ -8,7 +8,7 @@
   "HTTP 路由 / 中间件链": "HTTP routes / middleware chain",
   "RBAC · RLS 事务 · WS Hub": "RBAC · RLS transactions · WS Hub",
   "Cron 调度 + Leader 选举": "Cron scheduling + Leader election",
-  "Asynq 消费者 :8890": "Asynq consumer :8890",
+  "Asynq 消费者 :5890": "Asynq consumer :5890",
   "共享中间件与数据基础设施": "Shared middleware & data infrastructure",
   "共享库 + tenant_id 行级隔离": "Shared DB + tenant_id row isolation",
   "限流计数器 / 角色与权限缓存": "Rate-limit counters / role & permission cache",

@@ -2,7 +2,7 @@
 
 [English](../../en/docs/release.md) | **中文**
 
-1. 更新 `editions.yaml` 中对应 `<edition>` 条目的 ref（给人看可以用 tag；锁文件记录的是提交 SHA）。
+1. 确定目标版本（如 `full`）的插件与 ref：仓库不再附带 `editions.yaml`，`dzb lock` 默认从现有 `release.lock.json` 继承插件集（可用 `-plugin-dir` / `-plugin-ref` 覆盖单个插件的 ref），也可显式传入 `-edition-file <manifest>` 或 `-edition <manifest.yaml>` 指定清单。
 2. 运行 `dzb lock -edition <edition> -system-dir <system> -out release.lock.json -update`，并将 `release.lock.json` 随 tag 一起提交。
 3. 提交 `release.lock.json` 并推送 `v*` tag。Release 工作流也可以针对已推送的 `v*` tag 手动触发（`tag`、`edition`、`lock` 输入）；检出、版本与 GitHub Release 都使用该 tag，而不是触发 dispatch 时所在的分支。
 4. `release.yml`：

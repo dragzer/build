@@ -2,8 +2,11 @@
 
 [中文](../../zh/docs/release.md) | **English**
 
-1. Update refs in the `<edition>` entry of `editions.yaml` (tags are allowed
-   for humans; the lock records commit SHAs).
+1. Determine the plugin set and refs for the target edition (e.g. `full`): the
+   build repo no longer ships `editions.yaml`; `dzb lock` inherits the plugin
+   set from the existing `release.lock.json` (override individual refs with
+   `-plugin-dir` / `-plugin-ref`), or accept an explicit
+   `-edition-file <manifest>` / `-edition <manifest.yaml>`.
 2. Run `dzb lock -edition <edition> -system-dir <system>
    -out release.lock.json -update` and commit `release.lock.json` with the tag.
 3. Commit `release.lock.json` and push a `v*` tag. The Release workflow can

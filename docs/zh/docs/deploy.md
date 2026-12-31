@@ -13,11 +13,6 @@ deploy/
   compose/
     compose.yaml                全栈：postgres + redis + admin-api + jobs-runner + admin-web
     compose.prod.yaml           生产覆盖层：镜像仓库预构建镜像、数据落宿主机目录、web 绑 0.0.0.0:80
-  dev-gui/
-    build.sh                    Rust/egui 开发控制台构建脚本：产出 build/bin/dev-gui.exe 并复制 air 配置
-    src/                        开发控制台源码（模式选择、服务启停、分标签日志、中英文与主题）
-    air/win/*.toml              Windows 原生 air 配置：监听当前栈 server/，构建 admin-api / jobs-runner
-    air/mac/*.toml              macOS 原生 air 配置
   config/
     postgres/postgres-init.sql  三个 RLS 角色与授权（空库首次启动挂载执行，migrate.sh 可重复执行）
     server/admin-api.yaml       admin-api 运行时配置模板（${VAR} 由容器环境展开）
@@ -41,13 +36,12 @@ deploy/
     ingress.yaml                Traefik Ingress：/ → admin-web，/api → admin-api
     tls.yaml                    cert-manager ClusterIssuer（alidns DNS-01）+ Certificate
     README.md                   k3s 首次部署、发布、回滚说明
-  dev-gui/                      开发控制台源码与 air 配置（构建产物为 build/bin/dev-gui.exe）
   .env.example                  环境变量样例（复制为 deploy/.env）
 ```
 
 仓库根还有 `.dockerignore`（构建上下文忽略规则，`dzb staging` 会把它放进 staging 根目录）与 `Makefile`（`make help` 查看全部目标：`up` / `down` / `migrate` / `backup` / `restore` / `rollback` / `deploy` 等）。
 
-仓库根 `.gitattributes` 固定 `.sh` / `.sql` / `.yaml` / `.yml` 为 LF，保证脚本在 WSL2 / Linux 容器中可执行；`deploy/.env`、`deploy/.deploy-state`、`deploy/backups/`、`deploy/k8s/secret.yaml` 与 `.dev-staging/`、`build/bin/` 已在 `.gitignore` 中。
+仓库根 `.gitattributes` 固定 `.sh` / `.sql` / `.yaml` / `.yml` 为 LF，保证脚本在 WSL2 / Linux 容器中可执行；`deploy/.env`、`deploy/.deploy-state`、`deploy/backups/`、`deploy/k8s/secret.yaml` 与 `bin/`（含 `bin/dev/` 运行时状态）已在 `.gitignore` 中。
 
 ## 构建上下文与装配资源
 
@@ -65,10 +59,11 @@ bash deploy/scripts/migrate.sh --status             # 查看已应用 / 待执�
 bash deploy/scripts/backup.sh                       # 备份库 + uploads 到 deploy/backups
 bash deploy/scripts/restore.sh deploy/backups/db-<时间戳>.dump --yes
 bash deploy/scripts/healthcheck.sh --wait 120
-bash deploy/dev-gui/build.sh                       # 重新构建 dev-gui.exe（离线 cargo release）并同步 air 配置到 build/bin/
-build\bin\dev-gui.exe                              # Windows 开发控制台：装配插件 + 启动本机 air/Vite + WSL 基础设施
-build\bin\dev-gui.exe --infra-up                   # 无界面起基础设施：postgres/redis + 迁移 + 生成 host 配置（另支持 --no-migrate / --enable-plugins / --stack-root）
-build\bin\dev-gui.exe --infra-down                 # 无界面停基础设施（保留数据卷）
+go build -o bin/dzb ./cmd/dzb                      # 构建 dzb（开发编排入口，含 internal/dev）
+dzb local up                                       # postgres/redis(Docker) + 迁移 + 渲染配置 + air×2 + Vite
+dzb local status [--json]                          # 基础设施与服务状态
+dzb local down                                     # 停栈（保留数据卷）
+dzb wsl up                                         # Windows 默认模式：同一编排转发进 WSL
 bash deploy/scripts/deploy.sh --prod --tag v1.2.0   # 生产：校验 .env → 拉镜像 → 迁移 → 滚动更新
 bash deploy/scripts/rollback.sh                     # 回滚到上一次 --prod 部署的标签
 ```
@@ -84,16 +79,29 @@ bash deploy/scripts/rollback.sh                     # 回滚到上一次 --prod 
 - 空库首次启动由 `config/postgres/postgres-init.sql` 建角色；`migrate.sh` 每次都会用 `deploy/.env` 中的密码重设三个角色，并按 `schema_migration` 台账（版本 = 文件名去掉 `.sql`，校验和 = 文件 sha256）增量执行 `server/migrations/*.sql`；已应用文件被改动会直接报错。
 - `deploy.sh --prod` 把上一次标签写入 `deploy/.deploy-state`，`rollback.sh` 据此只重建三个应用容器（postgres/redis 不动；迁移只进不退，回滚的是代码不是库）。
 
-## 开发热更新（dev-gui / air 运行在 Windows 本机）
+## 开发热更新（dzb local / dzb wsl）
 
-air **必须运行在 Windows 本机**、监听 Windows 源码目录，WorkBuddy / IDE 的保存才能直接触发重编译；把源码放到 WSL 目录再让容器里的 air 监听，编辑器无法感知变更。因此开发入口改为 Rust/egui 控制台 `build/bin/dev-gui.exe`（源码 `deploy/dev-gui/`，用 `bash deploy/dev-gui/build.sh` 构建，会把 exe 与 `air/{win,mac}` 复制到 `build/bin/`）：
+开发入口是 `dzb local`（源码 `internal/dev/`，随 `dzb` 一起构建），一套实现覆盖 Windows / WSL / macOS：
 
-- **模式与插件选择**：默认「自动发现插件」会列出 `dragzer/` 下除 `system`、`build` 外所有带 `manifest.json` 的同级插件仓库（当前为 `member,notice,social`）；也可切换「仅系统 (Raw)」、点插件芯片手动勾选，或从 `editions.yaml` 选版本；「跳过迁移 (--no-migrate)」开关控制是否跳过迁移。
-- **启动过程**（点「▶ 启动」）：先清理旧的 `admin-api.exe` / `jobs-runner.exe` / 本项目 air 与 Vite 进程；用 `dzb`（缺失时自动构建到 `build/bin/dzb.exe`）执行 `dzb staging -force` + 逐个 `dzb assemble -force` + `dzb settle`，装配到 `build/.dev-staging/<plugins>/`；随后由 `deploy/dev-gui/src/infra.rs` 直接编排（通过 `STACK_ROOT` 与插件列表直接传参，不落盘任何状态文件）：起 WSL Docker 里的 postgres/redis、跑迁移、在 `sys_plugin` 中把插件标记为 enabled（非内置插件默认 `enabled=false`），并把 `config/server/*.yaml` 按 `deploy/.env` 渲染成 `${STACK_ROOT}/server/.dev-local/{admin-api,jobs-runner}.yaml`（DSN 指向 `127.0.0.1:${DB_PORT}` / `127.0.0.1:${REDIS_PORT}`，走 WSL2 localhost 转发）。最后找（或 `go install` 安装 `github.com/air-verse/air@v1.61.7`）air，按需用 corepack 装 pnpm 12 与 `pnpm install --frozen-lockfile`，并在 GUI 内启动 devsync + 两个 air + Vite（不再弹控制台窗口，日志按 `deploy` / `devsync` / `admin-api` / `jobs-runner` / `vite` 分标签展示，支持过滤、自动滚动与复制）。
-- 修改当前栈的 `server/` 下 `.go` / `.sql` 文件后，Windows 原生 air 约 3–5 秒自动 `go build` 并重启进程；`admin-api` 监听 `127.0.0.1:5280`，`jobs-runner` 监听 `127.0.0.1:8890`，Vite 监听 `127.0.0.1:5279` 并把 `/api` 代理到 5280（可点「↗ 打开前端」）。两个后端进程都用部署模板里的三个 RLS 角色，与 compose 环境一致；`admin-api` / `jobs-runner` / `vite` 三个服务还支持单独启停。
-- **改了原始插件源码怎么生效**：staging 模式下 dev-gui 会启动 `build/bin/devsync.exe`（源码 `build/cmd/devsync`），每 400ms 增量同步原始 `system/server`、`notice/server`、`member/server` 到 `${STACK_ROOT}/server` 与 `${STACK_ROOT}/server/plugins/<id>/`，保存后约 1 秒内触发 air 重建（跳过装配生成或修补的 `go.mod`、`go.sum`、`plugins/all`、`manifest.json` 与后端 locale `internal/pkg/i18n/locale`）；前端资源、manifest 或依赖变更仍需「停止」后重新「启动」装配（不会丢数据库数据）。Raw 模式则直接使用同级 `../system`（只含内置 `system` 插件，air 直接监听原始 `system/server`），不启动 devsync。装配时 `admin-api` 的 `RunStartup` 会按 `schema_migration` 台账应用插件迁移、菜单、租户设置与定时任务种子。
-- 点「■ 停止」结束 Vite、两个 Go 进程与 devsync，并调用内置基础设施编排的 `--down` 停掉 WSL Docker 基础设施（保留数据卷）；**关闭 GUI 不会自动停服务**（关闭前有确认提示）。暂存目录 `.dev-staging/` 与 `build/bin/` 均已 gitignore。
-- air 配置在 `deploy/dev-gui/air/win/{admin-api,jobs-runner}.toml`（构建时复制到 `build/bin/dev-gui/air/`），`poll = false` 使用 Windows 原生文件监听，临时产物落在 `${STACK_ROOT}/server/.air-*` 与 `.dev-local/`（均已被 `system/.gitignore` 忽略）。
+- **local**：一切跑在当前宿主机——postgres/redis 用 Docker（macOS Docker Desktop、Linux/WSL docker engine、Windows Docker Desktop），Go 服务由 air 热重载（`.go`/`.sql` 改动 3–5 秒重编译重启），Vite 提供 admin 热更新；`admin-api` 5280、`jobs-runner` 5890、Vite 5279 并把 `/api` 代理到 5280。
+- **wsl（仅 Windows，且为 Windows 默认）**：仓库放进 WSL 文件系统（如 `~/code`）后，`dzb wsl up` 交叉编译 Linux 版 dzb 并在 WSL 内执行同一套 `local` 编排——postgres/redis/air/Vite 全部在 WSL 里；编辑器用 VS Code Remote-WSL 保存即可触发热更新。仓库在 `/mnt/c` 下会被拒绝（Windows 侧写入不产生 inotify 事件，需 `--force` 才继续）。
+
+常用命令：
+
+```bash
+dzb local up                        # infra + 迁移 + 渲染配置 + air×2 + Vite（--plugins a,b / --no-migrate）
+dzb local up infra                  # 只起 postgres/redis + 迁移
+dzb local up admin-api              # 只起单个服务（infra 未起会自动先起）
+dzb local status [--json]           # 状态；logs [-f]、restart、down、open
+dzb local pg|redis install|init|start|stop|status|migrate|backup|import|reset
+dzb local                           # 交互面板（TTY 下进入 TUI）
+```
+
+- **插件装配（zero-copy）**：`dzb devgen` 把 `system` 与勾选插件（`--plugins a,b`，持久化在 `bin/dev/app.conf`）生成到 `bin/dev/state/.gen/<16位hex>/`（规范化插件列表的 FNV-1a 哈希）；air 的重建通过 `dzb devbuild -overlay` 完成。host 配置渲染为 `system/server/.dev-local/{admin-api,jobs-runner}.yaml`（DSN 指向 `127.0.0.1:${DB_PORT}` / `127.0.0.1:${REDIS_PORT}`）；Vite 经 `DEV_VITE_PLUGIN`/`DEV_VITE_CONFIG` 读取生成的 page-map/registry/locales 与插件页面目录。
+- **迁移**：与生产 `migrate.sh` 同一台账（`schema_migration`，checksum = 文件 sha256），已应用文件被改动会报漂移；`dzb local pg reset --yes` 重建库并全量迁移。
+- **数据管理**：`pg backup/import/reset`、`redis backup/import/reset`（破坏性操作需 `--yes`，备份落在 `bin/dev/backups/pg/`）。
+- **前提**：docker 可用；`go`、`air`（`go install github.com/air-verse/air@v1.61.7`）、`node`/`pnpm` 在 PATH 中；缺失时启动报错并给出一行安装提示（不做自动安装）。
+- **停止**：`dzb local down` 先停服务再停基础设施（数据卷保留）；TUI 退出不会停服务。
 
 ## Kubernetes（k3s）
 

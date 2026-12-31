@@ -60,7 +60,7 @@ writeFileSync(resolve(root, 'overview-arch.svg'), svg(1100, 640, [
   box(310, 52, 250, 74, 'Nginx (admin-web)', ['静态资源 + CSP 安全头', '反向代理 /api 与 /api/ws']),
   groupLabel(650, 38, '后端进程（Go 1.26 · go-zero）'),
   box(650, 52, 200, 74, 'admin-api :5280', ['HTTP 路由 / 中间件链', 'RBAC · RLS 事务 · WS Hub'], { fill: '#eff6ff', stroke: '#93c5fd', color: '#1d4ed8' }),
-  box(890, 52, 180, 74, 'jobs-runner', ['Cron 调度 + Leader 选举', 'Asynq 消费者 :8890'], { fill: '#f5f3ff', stroke: '#c4b5fd', color: '#5b21b6' }),
+  box(890, 52, 180, 74, 'jobs-runner', ['Cron 调度 + Leader 选举', 'Asynq 消费者 :5890'], { fill: '#f5f3ff', stroke: '#c4b5fd', color: '#5b21b6' }),
   arrow(220, 89, 310, 89),
   arrow(560, 89, 650, 89, 'REST / WebSocket'),
 

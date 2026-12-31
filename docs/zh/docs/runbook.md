@@ -23,7 +23,7 @@
 
 ## 发布检查清单
 
-1. 如有需要，更新 `editions.yaml` 中对应 `<edition>` 条目的插件 ref 并执行：
+1. 如有需要，更新插件 ref 并执行（插件集默认从现有 `release.lock.json` 继承，也可显式传 `-edition-file <manifest>`）：
    ```bash
    dzb lock -edition full -system-dir ../system \
      -plugin-dir notice=../notice -plugin-dir member=../member \

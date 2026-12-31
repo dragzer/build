@@ -13,11 +13,6 @@ deploy/
   compose/
     compose.yaml               full stack: postgres + redis + admin-api + jobs-runner + admin-web
     compose.prod.yaml          production overlay: registry images, host data dirs, web on 0.0.0.0:80
-  dev-gui/
-    build.sh                   Rust/egui dev console builder: stages build/bin/dev-gui.exe + air configs
-    src/                       dev console source (modes, service toggles, tabbed logs, zh/en, themes)
-    air/win/*.toml             Windows-native air configs: watch the active stack's server/, build admin-api / jobs-runner
-    air/mac/*.toml             macOS-native air configs
   config/
     postgres/postgres-init.sql three RLS roles and grants (runs on first boot, re-run by migrate.sh)
     server/admin-api.yaml      admin-api runtime config template (${VAR} expanded from container env)
@@ -41,7 +36,6 @@ deploy/
     ingress.yaml               Traefik Ingress: / -> admin-web, /api -> admin-api
     tls.yaml                   cert-manager ClusterIssuer (alidns DNS-01) + Certificate
     README.md                  k3s first deploy, release and rollback guide
-  dev-gui/                     dev console source and air configs (built exe: build/bin/dev-gui.exe)
   .env.example                 environment template (copy to deploy/.env)
 ```
 
@@ -65,10 +59,11 @@ bash deploy/scripts/migrate.sh --status             # show applied / pending mig
 bash deploy/scripts/backup.sh                       # dump DB + uploads into deploy/backups
 bash deploy/scripts/restore.sh deploy/backups/db-<timestamp>.dump --yes
 bash deploy/scripts/healthcheck.sh --wait 120
-bash deploy/dev-gui/build.sh                       # rebuild dev-gui.exe (offline cargo release) and sync air configs into build/bin/
-build\bin\dev-gui.exe                              # Windows dev console: assemble plugins + start air/Vite + WSL infra
-build\bin\dev-gui.exe --infra-up                   # headless infra: postgres/redis + migrations + host configs (also --no-migrate / --enable-plugins / --stack-root)
-build\bin\dev-gui.exe --infra-down                 # headless infra stop (volumes kept)
+go build -o bin/dzb ./cmd/dzb                      # build dzb (dev orchestration entry, includes internal/dev)
+dzb local up                                       # postgres/redis (Docker) + migrations + rendered configs + air x2 + Vite
+dzb local status [--json]                          # infra and service state
+dzb local down                                     # stop the stack (volumes kept)
+dzb wsl up                                         # Windows default mode: same orchestration forwarded into WSL
 bash deploy/scripts/deploy.sh --prod --tag v1.2.0   # production: validate .env -> pull images -> migrate -> roll out
 bash deploy/scripts/rollback.sh                     # back to the tag of the previous --prod deploy
 ```
@@ -84,16 +79,29 @@ When `WORKSPACE_DIR` / `STACK_ROOT` is unset the scripts fall back to a sibling 
 - On an empty database `config/postgres/postgres-init.sql` creates the roles on first boot; `migrate.sh` re-asserts the three role passwords from `deploy/.env` on every run and applies `server/migrations/*.sql` incrementally against the `schema_migration` ledger (version = filename without `.sql`, checksum = sha256 of the file). An applied file that changed is an error.
 - `deploy.sh --prod` records the outgoing tag in `deploy/.deploy-state`; `rollback.sh` uses it to recreate only the three application containers (postgres/redis stay up; migrations are forward-only, so a rollback moves code, not the schema).
 
-## Dev hot reload (dev-gui / air on Windows)
+## Dev hot reload (dzb local / dzb wsl)
 
-air **must run natively on Windows** watching the Windows source tree so saves from WorkBuddy / IDE trigger rebuilds; watching a WSL path from a container does not work when the editor cannot see WSL directories. The dev entrypoint is therefore the Rust/egui console `build/bin/dev-gui.exe` (source `deploy/dev-gui/`, built with `bash deploy/dev-gui/build.sh`, which stages the exe and `air/{win,mac}` configs into `build/bin/`):
+The dev entrypoint is `dzb local` (source `internal/dev/`, built together with `dzb`) — one implementation covering Windows / WSL / macOS:
 
-- **Modes and plugins**: the default "Auto-discover plugins" mode lists every sibling repo under `dragzer/` except `system` and `build` that has a root `manifest.json` (currently `member,notice,social`); you can also switch to "Raw (system only)", toggle individual plugin chips manually, or pick an edition from `editions.yaml`; the "Skip migrations (--no-migrate)" toggle skips migrations.
-- **Start flow** (click "▶ Start"): first stops the previous `admin-api.exe` / `jobs-runner.exe` / project air and Vite processes; builds `dzb` into `build/bin/dzb.exe` if missing and runs `dzb staging -force` + one `dzb assemble -force` per plugin + `dzb settle` into `build/.dev-staging/<plugins>/`. It then orchestrates infra directly in `deploy/dev-gui/src/infra.rs` (passing `STACK_ROOT` and the plugin list directly; no state file is written) to start postgres + redis in WSL Docker, run migrations, mark the plugins enabled in `sys_plugin` (non-builtin plugins default to `enabled=false`), and render `config/server/*.yaml` using `deploy/.env` into `${STACK_ROOT}/server/.dev-local/{admin-api,jobs-runner}.yaml` (DSNs point at `127.0.0.1:${DB_PORT}` / `127.0.0.1:${REDIS_PORT}` via WSL2 localhost forwarding). Finally it finds (or installs with `go install github.com/air-verse/air@v1.61.7`) air, installs pnpm 12 via corepack and runs `pnpm install --frozen-lockfile` when needed, and spawns devsync + two air instances + Vite inside the GUI (no console windows; logs are shown in `deploy` / `devsync` / `admin-api` / `jobs-runner` / `vite` tabs with filtering, auto-scroll and copy).
-- Editing `.go` / `.sql` under the active stack's `server/` makes Windows-native air rebuild and restart in ~3-5s; `admin-api` listens on `127.0.0.1:5280`, `jobs-runner` on `127.0.0.1:8890`, and Vite on `127.0.0.1:5279` proxying `/api` to 5280 (use "↗ Open Frontend"). Both backend processes use the same three RLS roles as the compose stack; `admin-api`, `jobs-runner` and `vite` can also be toggled individually.
-- **Applying edits to original plugin sources**: in staging mode dev-gui starts `build/bin/devsync.exe` (source `build/cmd/devsync`), which incrementally mirrors the original `system/server`, `notice/server` and `member/server` into `${STACK_ROOT}/server` and `${STACK_ROOT}/server/plugins/<id>/` every 400ms, triggering an air rebuild within ~1s of saving (generated or patched `go.mod`, `go.sum`, `plugins/all`, `manifest.json` and the backend locale packs under `internal/pkg/i18n/locale` are skipped); frontend assets, manifest or dependency changes still need a Stop + Start re-assembly (database data is preserved). Raw mode uses the sibling `../system` checkout directly (builtin `system` plugin only, air watches the original `system/server`) and does not start devsync. On startup `admin-api` `RunStartup` applies plugin migrations, menus, tenant settings and scheduled-job seeds via the `schema_migration` ledger. The staging dir `.dev-staging/` and `build/bin/` are gitignored.
-- Click "■ Stop" to end Vite, both Go processes and devsync, and run the built-in `--down` infra flow to stop the WSL Docker infra (volumes kept); **closing the GUI does not stop services** (a confirmation dialog warns about this).
-- air configs live in `deploy/dev-gui/air/win/{admin-api,jobs-runner}.toml` (copied to `build/bin/dev-gui/air/` at build time) with `poll = false` (native Windows file watching); temporary output goes to `${STACK_ROOT}/server/.air-*` and `.dev-local/` (both gitignored by `system/.gitignore`).
+- **local**: everything runs on the current host — postgres/redis in Docker (Docker Desktop on macOS/Windows, docker engine on Linux/WSL), Go services hot-reloaded by air (`.go`/`.sql` edits rebuild and restart within 3-5s), Vite hot-reloads admin; admin-api listens on 5280, jobs-runner on 5890, Vite on 5279 proxying `/api` to 5280.
+- **wsl (Windows only, the Windows default)**: with the checkout inside the WSL filesystem (e.g. `~/code`), `dzb wsl up` cross-compiles the Linux dzb and runs the same `local` orchestration inside WSL — postgres/redis/air/Vite all live in WSL; saves from VS Code Remote-WSL trigger hot reload. A checkout under `/mnt/c` is refused (Windows-side writes produce no inotify events) unless `--force`.
+
+Common commands:
+
+```bash
+dzb local up                        # infra + migrations + rendered configs + air x2 + Vite (--plugins a,b / --no-migrate)
+dzb local up infra                  # postgres/redis + migrations only
+dzb local up admin-api              # start a single service (infra auto-starts when needed)
+dzb local status [--json]           # state; logs [-f], restart, down, open
+dzb local pg|redis install|init|start|stop|status|migrate|backup|import|reset
+dzb local                           # interactive panel (TUI when stdout is a terminal)
+```
+
+- **Zero-copy assembly**: `dzb devgen` generates `system` plus the checked plugins (`--plugins a,b`, persisted in `bin/dev/app.conf`) into `bin/dev/state/.gen/<16-hex>/` (FNV-1a hash of the canonical plugin list); air rebuilds run `dzb devbuild -overlay`. Host configs are rendered to `system/server/.dev-local/{admin-api,jobs-runner}.yaml` (DSNs point at `127.0.0.1:${DB_PORT}` / `127.0.0.1:${REDIS_PORT}`); Vite reads the generated page-map/registry/locales and plugin page dirs via `DEV_VITE_PLUGIN`/`DEV_VITE_CONFIG`.
+- **Migrations**: same `schema_migration` ledger as production `migrate.sh` (checksum = file sha256); editing an applied file is reported as drift; `dzb local pg reset --yes` recreates the database and re-applies everything.
+- **Data management**: `pg backup/import/reset`, `redis backup/import/reset` (destructive operations require `--yes`; backups land in `bin/dev/backups/pg/`).
+- **Prerequisites**: docker available; `go`, `air` (`go install github.com/air-verse/air@v1.61.7`), `node`/`pnpm` on PATH; missing tools fail the start with a one-line install hint (no auto-install).
+- **Stopping**: `dzb local down` stops services first, then infra (volumes kept); quitting the TUI does not stop services.
 
 ## Kubernetes (k3s)
 

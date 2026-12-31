@@ -11,7 +11,6 @@ cmd/dzb/      CLI：staging / assemble / validate / pack / new-plugin /
                         doctor / version-check / lock / settle / gen-openapi
 internal/pluginpkg/     纯文件操作实现与测试
 schemas/                system/server/contracts/*.json 的缓存副本
-editions.yaml           core / standard / full 插件集声明
 website/openapi/        各 edition 的 OpenAPI 基线（同时也是文档站 API 参考）
 deploy/                 docker/（Dockerfile.server / Dockerfile.admin / nginx.conf）
                         + compose/（compose.yaml / compose.prod.yaml）
@@ -61,7 +60,7 @@ dzb gen-openapi -workspace /tmp/staging -edition full -golden-dir website/openap
 - **前端布局**：`admin/pages/...`、`admin/shared/...`、`admin/locales/{zh,en}.json`、`admin/page-map.json`（旧单目标）或 `admin/` 下的同名路径；`admin/shared` 会复制到 `admin/src/plugins/<id>/shared/`。
 - **Staging 清单**：每次装配都会写入/更新 `<staging>/.dragz-assemble-manifest.json`，记录各插件写入的文件。
 - **Docker 上下文**：每个业务镜像都以装配后的 staging 根目录为构建上下文；Dockerfile 在 `deploy/docker/`，配置模板与 `nginx.conf` 由 `dzb staging/assemble -build-dir` 复制到 `<staging>/.build-assets/deploy/`，根 `.dockerignore` 复制为 `<staging>/.dockerignore`。
-- **部署入口**：`deploy/scripts/*.sh` 与根 `Makefile`（`make help`）：`make up` 构建并启动全栈，`make migrate` / `backup` / `restore` / `rollback`，`make deploy TAG=v1.2.0` 走 `compose.prod.yaml` 拉镜像仓库预构建镜像上线。开发热更新用 `build/bin/dev-gui.exe`（源码 `deploy/dev-gui/`，`bash deploy/dev-gui/build.sh` 构建）：默认自动发现同级所有带 `manifest.json` 的插件仓库，重新装配 staging、启动 devsync 实时同步原始 `system`/`notice`/`member` 的 server 源码改动，并在 GUI 内启动与展示 Windows 本机 air 与 Vite 日志，WSL Docker 只起 postgres/redis；支持「仅系统 (Raw)」、手动勾选插件与 `editions.yaml` 版本模式，「停止」会一并停止基础设施；基础设施编排（WSL Docker、迁移、插件启用与 host 配置渲染）已内联在 `deploy/dev-gui/src/infra.rs`，也支持 `build/bin/dev-gui.exe --infra-up` / `--infra-down` 无界面调用；k3s 部署见 `deploy/k8s/` 与其中的 `README.md`。
+- **部署入口**：`deploy/scripts/*.sh` 与根 `Makefile`（`make help`）：`make up` 构建并启动全栈，`make migrate` / `backup` / `restore` / `rollback`，`make deploy TAG=v1.2.0` 走 `compose.prod.yaml` 拉镜像仓库预构建镜像上线。开发热更新用 `dzb local`（源码 `internal/dev/`）：Docker 起 postgres/redis，air/Vite 在宿主机热重载，`dzb local up/status/logs/down/open` 管理进程，`dzb local pg|redis ...` 管理数据，交互面板 `dzb local`（TUI）；Windows 上默认 `dzb wsl` 把同一编排转发进 WSL（仓库需在 WSL 文件系统）；k3s 部署见 `deploy/k8s/` 与其中的 `README.md`。
 - **锁文件**：`release.lock.json` 仅由 `dzb lock` 生成（引用解析为完整 commit SHA，并记录合并后的 go.mod/go.sum/pnpm-lock.yaml 哈希）。构建时校验哈希，从不改写锁文件。
 
 构建、发布、部署、golden SOP 与密钥管理详见 [docs/zh/docs/](docs/zh/docs/)（英文见 [docs/en/docs/](docs/en/docs/)）。

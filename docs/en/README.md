@@ -15,7 +15,6 @@ cmd/dzb/      CLI: staging / assemble / validate / pack / new-plugin /
                         doctor / version-check / lock / settle / gen-openapi
 internal/pluginpkg/     pure file-operation implementation + tests
 schemas/                cached copy of system/server/contracts/*.json
-editions.yaml           core / standard / full plugin-set declarations
 website/openapi/        per-edition OpenAPI baselines (also the docs-site API reference)
 deploy/                 docker/ (Dockerfile.server / Dockerfile.admin / nginx.conf)
                         + compose/ (compose.yaml / compose.prod.yaml)
@@ -78,17 +77,13 @@ dzb gen-openapi -workspace /tmp/staging -edition full -golden-dir website/openap
   (`make help`): `make up` builds and starts the stack, `make migrate` /
   `backup` / `restore` / `rollback`, `make deploy TAG=v1.2.0` rolls out the
   prebuilt registry images through `compose.prod.yaml`. For hot reload use
-  `build/bin/dev-gui.exe` (source `deploy/dev-gui/`, built by
-  `bash deploy/dev-gui/build.sh`): by default it auto-discovers every sibling
-  repo with a root `manifest.json`, re-assembles the staging tree, starts devsync
-  to mirror live server edits from the original system/notice/member trees, and
-  spawns Windows-native air (admin-api/jobs-runner) plus Vite with tabbed logs
-  inside the GUI, while postgres/redis run in WSL Docker (Raw, manual plugin
-  selection and `editions.yaml` modes are also available; Stop ends the whole
-  stack; infra orchestration (WSL Docker, migrations, plugin enabling and host
-  config rendering) is inlined in `deploy/dev-gui/src/infra.rs`, also available
-  headlessly via `build/bin/dev-gui.exe --infra-up` / `--infra-down`); k3s
-  manifests live in `deploy/k8s/` with their own `README.md`.
+  `dzb local` (source `internal/dev/`): postgres/redis run in Docker while
+  air/Vite hot-reload on the host; `dzb local up/status/logs/down/open`
+  manage the processes, `dzb local pg|redis ...` manages data, and a bare
+  `dzb local` opens the interactive panel (TUI). On Windows `dzb wsl` (the
+  default there) forwards the same orchestration into WSL (the checkout must
+  live in the WSL filesystem); k3s manifests live in `deploy/k8s/` with their
+  own `README.md`.
 - **Lockfile**: `release.lock.json` is produced only by `dzb lock`
   (refs resolved to full commit SHAs, merged go.mod/go.sum/pnpm-lock.yaml
   hashes recorded). Builds verify hashes and never rewrite the lock.

@@ -29,7 +29,8 @@ merging. Release tags (`v*`) are pushed from `main` only after the full
 
 ## Release checklist
 
-1. Bump plugin refs in the `<edition>` entry of `editions.yaml` if needed and run:
+1. Bump plugin refs if needed and run (the plugin set is inherited from the
+   existing `release.lock.json`, or pass `-edition-file <manifest>` explicitly):
    ```bash
    dzb lock -edition full -system-dir ../system \
      -plugin-dir notice=../notice -plugin-dir member=../member \

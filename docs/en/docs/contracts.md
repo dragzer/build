@@ -42,7 +42,7 @@ builds require every dependency to be pinned to a commit SHA in the lock.
 
 ## Repository addresses (multiple organisations / hosts)
 
-`repo` in the `<edition>` entry of `editions.yaml` and `release.lock.json`, `dependsOnRepos`
+`repo` in an explicit edition manifest (`-edition-file`) and `release.lock.json`, `dependsOnRepos`
 in `manifest.json`, and `dzb assemble -repo` may all point to different
 organisations or Git hosting sites:
 
