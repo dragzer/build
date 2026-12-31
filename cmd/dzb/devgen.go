@@ -8,9 +8,45 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/dragzer/build/internal/pluginpkg"
 )
+
+// devbuild is invoked by both air instances (admin-api and jobs-runner) when
+// the same Go source changes. Serializing the `go build` step lets the second
+// invocation reuse the packages the first one compiled in the shared Go build
+// cache, instead of both compiling the same dependency graph at once.
+const (
+	devBuildLockDir     = ".devbuild.lock"
+	devBuildLockStale   = 15 * time.Minute
+	devBuildLockTimeout = 10 * time.Minute
+)
+
+func acquireDevBuildLock(genDir string) (func(), error) {
+	if err := os.MkdirAll(genDir, 0o755); err != nil {
+		return nil, err
+	}
+	lockPath := filepath.Join(genDir, devBuildLockDir)
+	deadline := time.Now().Add(devBuildLockTimeout)
+	for {
+		err := os.Mkdir(lockPath, 0o755)
+		if err == nil {
+			return func() { _ = os.RemoveAll(lockPath) }, nil
+		}
+		if !os.IsExist(err) {
+			return nil, fmt.Errorf("devbuild: lock %s: %w", lockPath, err)
+		}
+		if info, statErr := os.Stat(lockPath); statErr == nil && time.Since(info.ModTime()) > devBuildLockStale {
+			_ = os.RemoveAll(lockPath)
+			continue
+		}
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("devbuild: timed out waiting for lock %s", lockPath)
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+}
 
 func cmdDevGen(args []string) error {
 	fs := newFlagSet("devgen")
@@ -87,6 +123,11 @@ func cmdDevBuild(args []string) error {
 	if err != nil {
 		return err
 	}
+	unlock, err := acquireDevBuildLock(absGen)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	goArgs := []string{
 		"build",
 		"-buildvcs=false",
