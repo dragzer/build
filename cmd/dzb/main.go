@@ -53,8 +53,6 @@ func main() {
 		err = cmdNewPlugin(args)
 	case "doctor":
 		err = cmdDoctor(args)
-	case "version-check":
-		err = cmdVersionCheck(args)
 	case "lock":
 		err = cmdLock(args)
 	case "settle":
@@ -102,7 +100,6 @@ commands:
   pack           build a delivery zip from a plugin repository (or host tree)
   new-plugin     scaffold a new independent plugin repository
   doctor         check contracts, edition/lock integrity and plugin dependencies
-  version-check  check manifest/Meta/engine/lock version consistency
   lock           resolve refs to commit SHAs and write release.lock.json
   settle         normalise go.mod/go.sum/pnpm-lock.yaml of an assembled workspace
   edition        inspect an explicit single-file edition manifest (-file)
@@ -413,36 +410,6 @@ func cmdDoctor(args []string) error {
 		return fmt.Errorf("%d issue(s) found", len(rep.Errors))
 	}
 	fmt.Println("doctor: ok")
-	return nil
-}
-
-func cmdVersionCheck(args []string) error {
-	fs := newFlagSet("version-check")
-	system := fs.String("system", defaultSystemDir(), "target system checkout")
-	lock := fs.String("lock", "", "release.lock.json")
-	pluginDirFlags := multiFlag{}
-	fs.Var(&pluginDirFlags, "plugin-dir", "id=dir local plugin directory (repeatable)")
-	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: dzb version-check -system SYSTEM_DIR [-lock FILE] [-plugin-dir id=dir]...")
-	}
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	pluginDirs, err := parseKeyValues(pluginDirFlags)
-	if err != nil {
-		return err
-	}
-	issues, err := pluginpkg.VersionCheck(*system, pluginDirs, *lock)
-	if err != nil {
-		return err
-	}
-	if len(issues) > 0 {
-		for _, issue := range issues {
-			fmt.Fprintln(os.Stderr, "version-check:", issue)
-		}
-		return fmt.Errorf("%d version issue(s) found", len(issues))
-	}
-	fmt.Println("version-check: ok")
 	return nil
 }
 
