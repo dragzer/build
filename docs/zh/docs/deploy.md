@@ -63,7 +63,6 @@ go build -o bin/dzb ./cmd/dzb                      # 构建 dzb（开发编排�
 dzb local up                                       # 启动全部服务（infra 未起自动先起）；up all 连迁移与渲染一起跑
 dzb local status [--json]                          # 基础设施与服务状态
 dzb local down                                     # 停全部服务（infra 保持运行；down all 连 infra）
-dzb wsl up                                         # Windows 默认模式：同一编排转发进 WSL
 bash deploy/scripts/deploy.sh --prod --tag v1.2.0   # 生产：校验 .env → 拉镜像 → 迁移 → 滚动更新
 bash deploy/scripts/rollback.sh                     # 回滚到上一次 --prod 部署的标签
 ```
@@ -79,12 +78,11 @@ bash deploy/scripts/rollback.sh                     # 回滚到上一次 --prod 
 - 空库首次启动由 `config/postgres/postgres-init.sql` 建角色；`migrate.sh` 每次都会用 `deploy/.env` 中的密码重设三个角色，并按 `schema_migration` 台账（版本 = 文件名去掉 `.sql`，校验和 = 文件 sha256）增量执行 `server/migrations/*.sql`；已应用文件被改动会直接报错。
 - `deploy.sh --prod` 把上一次标签写入 `deploy/.deploy-state`，`rollback.sh` 据此只重建三个应用容器（postgres/redis 不动；迁移只进不退，回滚的是代码不是库）。
 
-## 开发热更新（dzb local / dzb wsl）
+## 开发热更新（dzb local）
 
 开发入口是 `dzb local`（源码 `internal/dev/`，随 `dzb` 一起构建），一套实现覆盖 Windows / WSL / macOS：
 
-- **local**：一切跑在当前宿主机——postgres/redis 用 Docker（macOS Docker Desktop、Linux/WSL docker engine、Windows Docker Desktop），Go 服务由 air 热重载（`.go`/`.sql` 改动 3–5 秒重编译重启），Vite 提供 admin 热更新；`admin-api` 5280、`jobs-runner` 5890、Vite 5279 并把 `/api` 代理到 5280。
-- **wsl（仅 Windows，且为 Windows 默认）**：仓库放进 WSL 文件系统（如 `~/code`）后，`dzb wsl up` 交叉编译 Linux 版 dzb 并在 WSL 内执行同一套 `local` 编排——postgres/redis/air/Vite 全部在 WSL 里；编辑器用 VS Code Remote-WSL 保存即可触发热更新。仓库在 `/mnt/c` 下会被拒绝（Windows 侧写入不产生 inotify 事件，需 `--force` 才继续）。
+- **local**：一切跑在当前宿主机——postgres/redis 用 Docker（Linux/WSL 的 docker engine；Windows 经 loopback 中继使用 WSL 内引擎，无需 Docker Desktop），Go 服务由 air 热重载（`.go`/`.sql` 改动 3–5 秒重编译重启），Vite 提供 admin 热更新；`admin-api` 5280、`jobs-runner` 5890、Vite 5279 并把 `/api` 代理到 5280。
 
 常用命令：
 

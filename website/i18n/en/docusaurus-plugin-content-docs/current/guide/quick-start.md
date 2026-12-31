@@ -14,7 +14,7 @@ This chapter takes you up and running dragz in **10 minutes**. This warehouse pr
 | Local source code development (front-end) | Node.js (meets Vite 8 requirements) + `pnpm`; running Vite natively on Windows can work with `dzb local up admin-web` |
 
 :::warning A must-read for Windows users
-`dzb` requires Docker plus go/node/pnpm/air on PATH. On Windows the default `dzb wsl` runs everything inside WSL (checkout in the WSL filesystem, or enter the distro yourself); `dzb local` on Windows covers the native-Docker scenario.
+`dzb local` needs Docker on PATH plus go/node/pnpm/air. On Windows it uses the docker engine inside WSL through a loopback relay (the WSL side must be set up), while go/node/pnpm/air run natively on Windows.
 :::
 
 ## 2. Method 1: one command with `dzb local`

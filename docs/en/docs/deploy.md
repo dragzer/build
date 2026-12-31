@@ -63,7 +63,6 @@ go build -o bin/dzb ./cmd/dzb                      # build dzb (dev orchestratio
 dzb local up                                       # start all services (infra auto-started); up all also runs migrations/configs
 dzb local status [--json]                          # infra and service state
 dzb local down                                     # stop all services (infra stays up; down all stops infra too)
-dzb wsl up                                         # Windows default mode: same orchestration forwarded into WSL
 bash deploy/scripts/deploy.sh --prod --tag v1.2.0   # production: validate .env -> pull images -> migrate -> roll out
 bash deploy/scripts/rollback.sh                     # back to the tag of the previous --prod deploy
 ```
@@ -79,12 +78,11 @@ When `WORKSPACE_DIR` / `STACK_ROOT` is unset the scripts fall back to a sibling 
 - On an empty database `config/postgres/postgres-init.sql` creates the roles on first boot; `migrate.sh` re-asserts the three role passwords from `deploy/.env` on every run and applies `server/migrations/*.sql` incrementally against the `schema_migration` ledger (version = filename without `.sql`, checksum = sha256 of the file). An applied file that changed is an error.
 - `deploy.sh --prod` records the outgoing tag in `deploy/.deploy-state`; `rollback.sh` uses it to recreate only the three application containers (postgres/redis stay up; migrations are forward-only, so a rollback moves code, not the schema).
 
-## Dev hot reload (dzb local / dzb wsl)
+## Dev hot reload (dzb local)
 
 The dev entrypoint is `dzb local` (source `internal/dev/`, built together with `dzb`) — one implementation covering Windows / WSL / macOS:
 
-- **local**: everything runs on the current host — postgres/redis in Docker (Docker Desktop on macOS/Windows, docker engine on Linux/WSL), Go services hot-reloaded by air (`.go`/`.sql` edits rebuild and restart within 3-5s), Vite hot-reloads admin; admin-api listens on 5280, jobs-runner on 5890, Vite on 5279 proxying `/api` to 5280.
-- **wsl (Windows only, the Windows default)**: with the checkout inside the WSL filesystem (e.g. `~/code`), `dzb wsl up` cross-compiles the Linux dzb and runs the same `local` orchestration inside WSL — postgres/redis/air/Vite all live in WSL; saves from VS Code Remote-WSL trigger hot reload. A checkout under `/mnt/c` is refused (Windows-side writes produce no inotify events) unless `--force`.
+- **local**: everything runs on the current host — postgres/redis in Docker (docker engine on Linux/WSL; on Windows the WSL engine is reached through a loopback relay, so no Docker Desktop is needed), Go services hot-reloaded by air (`.go`/`.sql` edits rebuild and restart within 3-5s), Vite hot-reloads admin; admin-api listens on 5280, jobs-runner on 5890, Vite on 5279 proxying `/api` to 5280.
 
 Common commands:
 

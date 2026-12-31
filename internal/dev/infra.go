@@ -92,6 +92,19 @@ func hasEnvKey(env []string, key string) bool {
 // spawns a process and composeEnv is called for every docker invocation.
 var daemonPathCache sync.Map
 
+// wslPath maps a Windows path into the WSL filesystem via wslpath.
+// wsl.exe relays the arguments after "--" through the Linux default shell,
+// which swallows backslashes as escape characters ("C:\a\b" arrives as
+// "C:ab"). Converting to forward slashes keeps the path intact; wslpath
+// accepts forward-slash Windows paths.
+func wslPath(winPath string) (string, error) {
+	out, err := exec.Command("wsl.exe", "--exec", "wslpath", "-a", "-u", filepath.ToSlash(winPath)).Output()
+	if err != nil {
+		return "", fmt.Errorf("wslpath %s: %w", winPath, err)
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
 // daemonPath maps a Windows path into the WSL filesystem when the docker
 // daemon runs inside WSL: the daemon resolves bind-mount sources itself and
 // only understands Linux paths. Non-Windows hosts and non-Windows paths pass

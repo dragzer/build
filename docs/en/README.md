@@ -80,9 +80,9 @@ dzb gen-openapi -workspace /tmp/staging -edition full -golden-dir website/openap
   `dzb local` (source `internal/dev/`): postgres/redis run in Docker while
   air/Vite hot-reload on the host; `dzb local up/status/logs/down/open`
   manage the processes, `dzb local pg|redis ...` manages data, and a bare
-  `dzb local` opens the interactive panel (TUI). On Windows `dzb wsl` (the
-  default there) forwards the same orchestration into WSL (the checkout must
-  live in the WSL filesystem); k3s manifests live in `deploy/k8s/` with their
+  `dzb local` opens the interactive panel (TUI). On Windows the services and
+  hot reload run natively while postgres/redis reach the WSL docker engine
+  through a loopback relay; k3s manifests live in `deploy/k8s/` with their
   own `README.md`.
 - **Lockfile**: `release.lock.json` is produced only by `dzb lock`
   (refs resolved to full commit SHAs, merged go.mod/go.sum/pnpm-lock.yaml

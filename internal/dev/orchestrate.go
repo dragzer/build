@@ -20,6 +20,9 @@ import (
 //go:embed assets/vite-plugin.mjs
 var vitePluginFS embed.FS
 
+// airVersion is the pinned air-verse/air version used for hot reload.
+const airVersion = "v1.61.7"
+
 // Stack is one resolved dev environment (a mode + plugin selection).
 type Stack struct {
 	Paths     Paths

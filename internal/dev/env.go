@@ -1,7 +1,7 @@
 // Package dev implements the `dzb local` development stack: Docker-backed
-// postgres/redis, host migrations, rendered host configs, zero-copy devgen
-// and air/Vite process supervision. The `wsl` mode is a thin Windows shim
-// that forwards into WSL and runs this same package there.
+// postgres/redis (on Windows against the WSL docker engine through the
+// loopback socat relay), host migrations, rendered host configs, zero-copy
+// devgen and air/Vite process supervision on the current host.
 package dev
 
 import (

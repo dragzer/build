@@ -11,20 +11,15 @@ import (
 	"github.com/dragzer/build/internal/dev"
 )
 
-// cmdWSL implements `dzb wsl ...` on Windows (the default mode there).
-func cmdWSL(args []string) error {
-	return dev.RunWSL(args, os.Stdout)
-}
-
-// DevVerbs are commands routable through a mode (local|wsl); used so bare
-// `dzb up` etc. resolve to the platform default mode.
+// DevVerbs are commands routable through local; used so bare `dzb up` etc.
+// resolve to the local mode.
 var DevVerbs = map[string]bool{
 	"up": true, "down": true, "restart": true, "status": true, "logs": true,
 	"open": true, "config": true, "pg": true, "redis": true,
 }
 
-// cmdLocal implements `dzb local <verb> [args]`; `dzb wsl` forwards here
-// inside WSL. When no verb is given and stdout is a terminal, the TUI runs.
+// cmdLocal implements `dzb local <verb> [args]`. When no verb is given and
+// stdout is a terminal, the TUI runs.
 func cmdLocal(mode string, args []string) error {
 	verb := ""
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {

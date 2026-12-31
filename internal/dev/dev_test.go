@@ -521,18 +521,6 @@ func TestServiceMapping(t *testing.T) {
 	}
 }
 
-// ---- wsl.go ----
-
-func TestShellQuote(t *testing.T) {
-	if got := shellQuote("plain"); got != "'plain'" {
-		t.Errorf("shellQuote(plain) = %q", got)
-	}
-	got := shellQuote("it's")
-	if got != `'it'\''s'` {
-		t.Errorf("shellQuote(it's) = %q", got)
-	}
-}
-
 // ---- orchestrate.go ----
 
 func TestWriteIfChanged(t *testing.T) {
