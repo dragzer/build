@@ -386,7 +386,7 @@ func (s *Stack) StartService(target string, env DeployEnv) error {
 	case "admin-api", "jobs-runner":
 		air, err := exec.LookPath("air")
 		if err != nil {
-			return errors.New("air not found: go install github.com/air-verse/air@v1.61.7")
+			return fmt.Errorf("air not found: go install github.com/air-verse/air@%s", airVersion)
 		}
 		cfg := filepath.Join(s.Paths.GenDir(s.Plugins), "air", target+".toml")
 		if !fileExists(cfg) {
