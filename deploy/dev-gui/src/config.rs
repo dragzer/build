@@ -260,6 +260,20 @@ pub fn replace_staging_map(paths: &Paths, entries: &[(String, String)]) {
     write_config_lines(paths, &lines);
 }
 
+/// Last deploy mode used by the running services (`zero-copy` | `staging` |
+/// `raw`). Read back on GUI start so single-service restarts reuse the same
+/// generated air configs and Vite plugin env after a GUI restart.
+pub fn last_deploy_mode(paths: &Paths) -> Option<String> {
+    config_lines(paths).into_iter().find_map(|line| {
+        let (key, val) = parse_pair(&line)?;
+        (key == "last_deploy_mode").then(|| val.to_string())
+    })
+}
+
+pub fn set_last_deploy_mode(paths: &Paths, mode: Option<&str>) {
+    update_app_config(paths, &[("last_deploy_mode", mode)]);
+}
+
 /// Persisted dev-gui selections, stored in `app.conf` alongside the staging
 /// map and rewritten whenever a checked option changes in the UI.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -267,6 +281,9 @@ pub struct SavedConfig {
     /// `None` means "no saved file yet" -> check every discovered plugin.
     pub plugins: Option<Vec<String>>,
     pub no_migrate: bool,
+    /// Zero-copy dev mode (default): air/Vite read the source checkouts
+    /// directly; false falls back to the staged copy under `.dev-staging`.
+    pub zero_copy: bool,
     pub auto_scroll: bool,
     pub auto_wrap: bool,
     pub lang_zh: bool,
@@ -278,6 +295,7 @@ impl Default for SavedConfig {
         Self {
             plugins: None,
             no_migrate: false,
+            zero_copy: true,
             auto_scroll: true,
             auto_wrap: true,
             lang_zh: true,
@@ -304,6 +322,7 @@ impl SavedConfig {
                     );
                 }
                 "no_migrate" => cfg.no_migrate = parse_bool(val, cfg.no_migrate),
+                "zero_copy" => cfg.zero_copy = parse_bool(val, cfg.zero_copy),
                 "auto_scroll" => cfg.auto_scroll = parse_bool(val, cfg.auto_scroll),
                 "auto_wrap" => cfg.auto_wrap = parse_bool(val, cfg.auto_wrap),
                 "lang" => cfg.lang_zh = val != "en",
@@ -326,6 +345,7 @@ impl SavedConfig {
             paths,
             &[
                 ("no_migrate", Some(&self.no_migrate.to_string())),
+                ("zero_copy", Some(&self.zero_copy.to_string())),
                 ("auto_scroll", Some(&self.auto_scroll.to_string())),
                 ("auto_wrap", Some(&self.auto_wrap.to_string())),
                 ("lang", Some(lang)),
@@ -421,6 +441,7 @@ mod tests {
         assert!(cfg.lang_zh);
         assert!(cfg.theme_dark);
         assert!(!cfg.no_migrate);
+        assert!(cfg.zero_copy);
         assert_eq!(cfg.plugins, None);
         let _ = fs::remove_dir_all(&paths.root);
     }
@@ -431,6 +452,7 @@ mod tests {
         let cfg = SavedConfig {
             plugins: Some(vec!["member".into(), "social".into()]),
             no_migrate: true,
+            zero_copy: false,
             auto_scroll: false,
             auto_wrap: false,
             lang_zh: false,

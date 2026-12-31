@@ -41,6 +41,7 @@ pub(crate) struct DevGuiApp {
     pub(crate) active_tab: Tab,
     pub(crate) plugin_checks: Vec<(String, bool)>,
     pub(crate) no_migrate: bool,
+    pub(crate) zero_copy: bool,
     pub(crate) warning: Option<String>,
     pub(crate) confirm_close: bool,
     pub(crate) allow_close: bool,
@@ -88,6 +89,7 @@ impl DevGuiApp {
             active_tab: Tab::ALL[0],
             plugin_checks,
             no_migrate: saved.no_migrate,
+            zero_copy: saved.zero_copy,
             warning: None,
             confirm_close: false,
             allow_close: false,
@@ -129,6 +131,7 @@ impl DevGuiApp {
         Selection {
             plugins: self.checked_plugins(),
             no_migrate: self.no_migrate,
+            zero_copy: self.zero_copy,
         }
     }
 
@@ -146,6 +149,7 @@ impl DevGuiApp {
         SavedConfig {
             plugins: Some(plugins),
             no_migrate: self.no_migrate,
+            zero_copy: self.zero_copy,
             auto_scroll: self.auto_scroll,
             auto_wrap: self.auto_wrap,
             lang_zh: self.lang == Lang::Zh,

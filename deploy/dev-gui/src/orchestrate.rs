@@ -76,6 +76,24 @@ fn staging_dir_name(plugins: &[String]) -> String {
     format!("{:016x}", fnv1a_hash(&joined))
 }
 
+/// Zero-copy generated files (patched host files + go overlay + air/vite
+/// configs) live under a dot-directory so `go build ./...` in the build repo
+/// never walks into the generated Go files.
+pub(crate) fn gen_root(paths: &Paths) -> PathBuf {
+    paths
+        .build
+        .join("bin")
+        .join("dev-gui")
+        .join("state")
+        .join(".gen")
+}
+
+/// Per-plugin-selection generated dir, named like a staging dir but kept under
+/// `state/.gen` instead of `.dev-staging`.
+pub(crate) fn gen_dir(paths: &Paths, plugins: &[String]) -> PathBuf {
+    gen_root(paths).join(staging_dir_name(plugins))
+}
+
 /// Record `<hash>=<plugin1,plugin2,...>` in `app.conf`, preserving other
 /// config entries and previously recorded mappings so old staging trees
 /// remain identifiable.
@@ -174,6 +192,7 @@ impl Phase {
 pub struct Selection {
     pub plugins: Vec<String>,
     pub no_migrate: bool,
+    pub zero_copy: bool,
 }
 
 /// Services that can be started/stopped individually from the status bar.
@@ -197,6 +216,9 @@ pub struct Runtime {
     stack: Arc<Mutex<Option<PathBuf>>>,
     /// `air` executable resolved by the last full start.
     air: Arc<Mutex<Option<String>>>,
+    /// True while the running stack was started in zero-copy mode (no staging
+    /// copy, air/vite read the source checkout directly).
+    zero_copy: Arc<AtomicBool>,
     /// Stop flag for the in-process file-sync watcher.
     filesync: Arc<Mutex<Option<Arc<AtomicBool>>>>,
     /// Process currently owning each service port (found via netstat).
@@ -219,6 +241,9 @@ impl Runtime {
             pids: Arc::new(Mutex::new(HashMap::new())),
             stack: Arc::new(Mutex::new(None)),
             air: Arc::new(Mutex::new(None)),
+            zero_copy: Arc::new(AtomicBool::new(
+                config::last_deploy_mode(paths).as_deref() == Some("zero-copy"),
+            )),
             filesync: Arc::new(Mutex::new(None)),
             attached: Arc::new(Mutex::new(HashMap::new())),
             logs_dir: paths.build.join("bin").join("dev-gui").join("logs"),
@@ -448,6 +473,14 @@ impl Runtime {
 
     fn air_path(&self) -> Option<String> {
         self.air.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    pub(crate) fn zero_copy(&self) -> bool {
+        self.zero_copy.load(Ordering::Relaxed)
+    }
+
+    fn set_zero_copy(&self, on: bool) {
+        self.zero_copy.store(on, Ordering::Relaxed);
     }
 
     pub(crate) fn log(&self, tab: Tab, msg: impl Into<String>) {
@@ -802,8 +835,9 @@ fn stop_sweep(paths: &Paths, env: &[(&str, String)]) {
     let node_filter = "*vite*";
     let admin_pattern = format!("*{}*", paths.root.join("system").join("admin").display());
     let staging_pattern = format!("*{}*", staging_root(paths).display());
+    let zero_copy_air_filter = "*state*.gen*toml*";
     let ps = format!(
-        "Get-CimInstance Win32_Process | Where-Object {{ ($_.Name -eq 'air.exe' -and $_.CommandLine -like '{air_filter}') -or ($_.Name -eq 'node.exe' -and $_.CommandLine -like '{node_filter}' -and ($_.CommandLine -like '{admin_pattern}' -or $_.CommandLine -like '{staging_pattern}')) }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}"
+        "Get-CimInstance Win32_Process | Where-Object {{ ($_.Name -eq 'air.exe' -and ($_.CommandLine -like '{air_filter}' -or $_.CommandLine -like '{zero_copy_air_filter}')) -or ($_.Name -eq 'node.exe' -and $_.CommandLine -like '{node_filter}' -and ($_.CommandLine -like '{admin_pattern}' -or $_.CommandLine -like '{staging_pattern}')) }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}"
     );
     let args = vec!["-NoProfile".to_string(), "-Command".to_string(), ps];
     let _ = make_cmd("powershell.exe", &args, &paths.build, env).output();
@@ -854,6 +888,249 @@ fn ensure_host_config(stack: &Path, service: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn dzb_exe_name() -> &'static str {
+    if cfg!(windows) {
+        "dzb.exe"
+    } else {
+        "dzb"
+    }
+}
+
+/// Whether any `.go` file under `dir` is newer than `exe_time`.
+fn has_newer_go_source(dir: &Path, exe_time: std::time::SystemTime) -> bool {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return false;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        if meta.is_dir() {
+            if has_newer_go_source(&path, exe_time) {
+                return true;
+            }
+        } else if path.extension().and_then(|e| e.to_str()) == Some("go") {
+            if let Ok(modified) = meta.modified() {
+                if modified > exe_time {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+/// `build/bin/dzb.exe`, built (or rebuilt when the dzb sources are newer) so
+/// zero-copy mode never runs a stale dzb without `devgen`/`devbuild`.
+fn ensure_dzb(rt: &Runtime, paths: &Paths) -> Result<PathBuf, String> {
+    let dzb = paths.build.join("bin").join(dzb_exe_name());
+    let stale = match fs::metadata(&dzb).and_then(|m| m.modified()) {
+        Ok(exe_time) => {
+            has_newer_go_source(&paths.build.join("cmd").join("dzb"), exe_time)
+                || has_newer_go_source(&paths.build.join("internal").join("pluginpkg"), exe_time)
+        }
+        Err(_) => true,
+    };
+    if !stale {
+        return Ok(dzb);
+    }
+    let args = vec![
+        "build".into(),
+        "-o".into(),
+        dzb.display().to_string(),
+        "./cmd/dzb".into(),
+    ];
+    run_step(
+        rt,
+        "building dzb",
+        "go",
+        &args,
+        &paths.build,
+        &[("CGO_ENABLED", "0".into())],
+    )?;
+    if !dzb.is_file() {
+        return Err("dzb build failed".into());
+    }
+    Ok(dzb)
+}
+
+/// Zero-copy mode compiles plugin checkouts in place, so every selected plugin
+/// must exist locally (no network fetch in this mode).
+fn zero_copy_repo_dirs(paths: &Paths, plugins: &[String]) -> Result<Vec<(String, PathBuf)>, String> {
+    let mut repos = Vec::new();
+    for id in external_plugins(plugins) {
+        let dir = paths.root.join(&id);
+        if !dir.is_dir() {
+            return Err(format!("plugin repo {id} is not a local checkout"));
+        }
+        if !dir.join("manifest.json").is_file() {
+            return Err(format!("plugin repo {id} has no manifest.json"));
+        }
+        repos.push((id, dir));
+    }
+    Ok(repos)
+}
+
+fn devgen_args(system_dir: &Path, gen: &Path, repos: &[(String, PathBuf)]) -> Vec<String> {
+    let mut args = vec![
+        "devgen".into(),
+        "-system".into(),
+        system_dir.display().to_string(),
+        "-gen".into(),
+        gen.display().to_string(),
+    ];
+    for (id, dir) in repos {
+        args.push("-plugin".into());
+        args.push(format!("{id}={}", dir.display()));
+    }
+    args
+}
+
+/// Relative path from `from_dir` to `to` (both absolute), in OS separators.
+fn relative_path(from_dir: &Path, to: &Path) -> String {
+    let from: Vec<_> = from_dir.components().collect();
+    let target: Vec<_> = to.components().collect();
+    let mut common = 0;
+    while common < from.len() && common < target.len() && from[common] == target[common] {
+        common += 1;
+    }
+    let mut parts: Vec<String> = Vec::new();
+    for _ in common..from.len() {
+        parts.push("..".into());
+    }
+    for c in &target[common..] {
+        parts.push(c.as_os_str().to_string_lossy().into_owned());
+    }
+    parts.join(std::path::MAIN_SEPARATOR_STR)
+}
+
+/// TOML string: literal single-quoted when possible (keeps Windows backslashes
+/// readable), otherwise an escaped basic string.
+fn toml_string(s: &str) -> String {
+    if !s.contains('\'') && !s.contains('\n') && !s.contains('\r') {
+        format!("'{s}'")
+    } else {
+        format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
+    }
+}
+
+fn json_string(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn write_if_changed(path: &Path, contents: &str) -> Result<(), String> {
+    if let Ok(old) = fs::read_to_string(path) {
+        if old == contents {
+            return Ok(());
+        }
+    }
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
+    }
+    fs::write(path, contents).map_err(|e| format!("write {}: {e}", path.display()))
+}
+
+/// Air config for zero-copy mode. Air watches the workspace root with
+/// `include_dir` limited to the host server dir plus the selected plugin server
+/// dirs, and every rebuild goes through `dzb devbuild` (overlay refresh +
+/// `go build -overlay` from `system/server`). The command only uses paths
+/// relative to `system/server` (air's cwd), so it never needs shell quoting even
+/// when the workspace path contains spaces.
+fn render_zero_copy_air_config(svc: &str, paths: &Paths, gen: &Path, plugins: &[String]) -> String {
+    let sep = std::path::MAIN_SEPARATOR_STR;
+    let system_server = paths.root.join("system").join("server");
+    let dzb_rel = relative_path(&system_server, &paths.build.join("bin").join(dzb_exe_name()));
+    let gen_rel = relative_path(&system_server, gen);
+    let tmp_dir = format!("system{sep}server{sep}.air-{svc}");
+    let bin = format!(".air-{svc}/{svc}.exe");
+    let cmd = format!("{dzb_rel} devbuild -gen {gen_rel} -pkg ./cmd/{svc} -out {bin}");
+    let mut include_dirs = vec![format!("system{sep}server")];
+    for id in plugins {
+        include_dirs.push(format!("{id}{sep}server"));
+    }
+    let include = include_dirs
+        .iter()
+        .map(|d| toml_string(d))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!(
+        "# Generated by dev-gui (zero-copy mode); rewritten on every Start.\n\
+root = '..\\..'\n\
+tmp_dir = {tmp}\n\
+\n\
+[build]\n\
+  cmd = {cmd}\n\
+  bin = \"{bin}\"\n\
+  args_bin = [\"-f\", \".dev-local/{svc}.yaml\"]\n\
+  delay = 800\n\
+  exclude_dir = [\"docs\", \"tmp\", \"bin\", \".air-admin-api\", \".air-jobs-runner\", \".dev-local\", \"node_modules\", \"build\"]\n\
+  exclude_regex = [\"_test\\\\.go$\"]\n\
+  include_ext = [\"go\", \"sql\"]\n\
+  include_dir = [{include}]\n\
+  exclude_unchanged = true\n\
+  poll = false\n\
+  stop_on_error = true\n\
+\n\
+[log]\n\
+  time = true\n\
+\n\
+[misc]\n\
+  clean_on_exit = true\n",
+        tmp = toml_string(&tmp_dir),
+        cmd = toml_string(&cmd),
+        bin = bin,
+        svc = svc,
+        include = include,
+    )
+}
+
+/// Write the per-selection air configs + Vite config/plugin the zero-copy stack
+/// reads. Files are rewritten only when their content changes.
+fn prepare_zero_copy_configs(paths: &Paths, gen: &Path, plugins: &[String]) -> Result<(), String> {
+    let air_dir = gen.join("air");
+    for svc in ["admin-api", "jobs-runner"] {
+        let cfg = render_zero_copy_air_config(svc, paths, gen, plugins);
+        write_if_changed(&air_dir.join(format!("{svc}.toml")), &cfg)?;
+    }
+    let mut entries = Vec::new();
+    for id in plugins {
+        entries.push(format!(
+            "    {{ \"id\": {}, \"adminDir\": {} }}",
+            json_string(id),
+            json_string(&paths.root.join(id).join("admin").display().to_string())
+        ));
+    }
+    let vite_cfg = format!(
+        "{{\n  \"root\": {},\n  \"srcDir\": {},\n  \"genAdmin\": {},\n  \"plugins\": [\n{}\n  ]\n}}\n",
+        json_string(&paths.root.display().to_string()),
+        json_string(&paths.root.join("system").join("admin").join("src").display().to_string()),
+        json_string(&gen.join("admin").display().to_string()),
+        entries.join(",\n"),
+    );
+    write_if_changed(&gen.join("vite.json"), &vite_cfg)?;
+    write_if_changed(
+        &gen.join("vite-dev-plugin.mjs"),
+        include_str!("../vite/dev-plugin.mjs"),
+    )?;
+    Ok(())
+}
+
+/// Source trees mirrored into staging: every selected external plugin repo.
 fn start_stack(rt: &Runtime, paths: &Paths, sel: &Selection) -> Result<(), String> {
     let env: Vec<(&str, String)> = base_env();
 
@@ -864,95 +1141,114 @@ fn start_stack(rt: &Runtime, paths: &Paths, sel: &Selection) -> Result<(), Strin
 
     let plugins = &sel.plugins;
     rt.set_sync_plugins(plugins.clone());
-    if !plugins.is_empty() {
-        rt.log(Tab::Global, format!("plugins: {}", plugins.join(", ")));
-    } else {
-        rt.log(Tab::Global, "mode: raw (system checkout only, no staging)");
-    }
+    rt.set_zero_copy(false);
 
-    // ---- assemble the staging tree ----
-    let mut stack = paths.root.join("system");
-    let mut staging_plugins = String::new();
-    if !plugins.is_empty() {
-        let stage_name = staging_dir_name(plugins);
-        record_staging_map(paths, plugins);
-        let staging = staging_root(paths).join(&stage_name);
-        let dzb = paths.build.join("bin").join("dzb.exe");
-        if !dzb.is_file() {
+    let external = external_plugins(plugins);
+    let system_dir = paths.root.join("system");
+    let mut stack = system_dir.clone();
+    let mut enabled_plugins: Vec<String> = Vec::new();
+    let mut zero_copy_gen: Option<PathBuf> = None;
+    let mut staging_mode = false;
+
+    if external.is_empty() {
+        rt.log(Tab::Global, "mode: raw (system checkout only, no plugins)");
+        config::set_last_deploy_mode(paths, Some("raw"));
+    } else {
+        rt.log(Tab::Global, format!("plugins: {}", plugins.join(", ")));
+        if sel.zero_copy {
+            let plan = zero_copy_repo_dirs(paths, plugins).and_then(|repos| -> Result<PathBuf, String> {
+                let dzb = ensure_dzb(rt, paths)?;
+                let gen = gen_dir(paths, plugins);
+                let args = devgen_args(&system_dir, &gen, &repos);
+                run_step(
+                    rt,
+                    &format!("devgen -> {}", gen.display()),
+                    &dzb,
+                    &args,
+                    &paths.build,
+                    &[],
+                )?;
+                prepare_zero_copy_configs(paths, &gen, &external)?;
+                Ok(gen)
+            });
+            match plan {
+                Ok(gen) => {
+                    rt.log(Tab::Global, format!("mode: zero-copy -> {}", gen.display()));
+                    zero_copy_gen = Some(gen);
+                    rt.set_zero_copy(true);
+                    config::set_last_deploy_mode(paths, Some("zero-copy"));
+                }
+                Err(reason) => {
+                    rt.log(
+                        Tab::Global,
+                        format!("xx zero-copy unavailable: {reason}; falling back to staging"),
+                    );
+                }
+            }
+        }
+        if zero_copy_gen.is_none() {
+            rt.log(Tab::Global, "mode: staging (.dev-staging copy)");
+            let dzb = ensure_dzb(rt, paths)?;
+            record_staging_map(paths, plugins);
+            let staging = staging_root(paths).join(staging_dir_name(plugins));
             let args = vec![
-                "build".into(),
-                "-o".into(),
-                dzb.display().to_string(),
-                "./cmd/dzb".into(),
+                "staging".into(),
+                "-system".into(),
+                system_dir.display().to_string(),
+                "-workspace".into(),
+                staging.display().to_string(),
+                "-build-dir".into(),
+                paths.build.display().to_string(),
+                "-force".into(),
             ];
             run_step(
                 rt,
-                "building dzb",
-                "go",
+                &format!("staging -> {}", staging.display()),
+                &dzb,
                 &args,
                 &paths.build,
-                &[("CGO_ENABLED", "0".into())],
+                &[],
             )?;
-            if !dzb.is_file() {
-                return Err("dzb build failed".into());
+            for pl in external.clone() {
+                let repo_dir = paths.root.join(&pl);
+                let mut args = vec![
+                    "assemble".into(),
+                    "-workspace".into(),
+                    staging.display().to_string(),
+                ];
+                if repo_dir.is_dir() {
+                    args.extend(["-dir".into(), repo_dir.display().to_string()]);
+                    run_step(
+                        rt,
+                        &format!("assemble {pl}"),
+                        &dzb,
+                        &args,
+                        &paths.build,
+                        &[],
+                    )?;
+                } else {
+                    args.extend(["-repo".into(), format!("dragzer/{pl}")]);
+                    run_step(
+                        rt,
+                        &format!("assemble {pl} (repo)"),
+                        &dzb,
+                        &args,
+                        &paths.build,
+                        &[],
+                    )?;
+                }
             }
-        }
-        let args = vec![
-            "staging".into(),
-            "-system".into(),
-            paths.root.join("system").display().to_string(),
-            "-workspace".into(),
-            staging.display().to_string(),
-            "-build-dir".into(),
-            paths.build.display().to_string(),
-            "-force".into(),
-        ];
-        run_step(
-            rt,
-            &format!("staging -> {}", staging.display()),
-            &dzb,
-            &args,
-            &paths.build,
-            &[],
-        )?;
-
-        for pl in external_plugins(plugins) {
-            let repo_dir = paths.root.join(&pl);
-            let mut args = vec![
-                "assemble".into(),
+            let args = vec![
+                "settle".into(),
                 "-workspace".into(),
                 staging.display().to_string(),
             ];
-            if repo_dir.is_dir() {
-                args.extend(["-dir".into(), repo_dir.display().to_string()]);
-                run_step(
-                    rt,
-                    &format!("assemble {pl}"),
-                    &dzb,
-                    &args,
-                    &paths.build,
-                    &[],
-                )?;
-            } else {
-                args.extend(["-repo".into(), format!("dragzer/{pl}")]);
-                run_step(
-                    rt,
-                    &format!("assemble {pl} (repo)"),
-                    &dzb,
-                    &args,
-                    &paths.build,
-                    &[],
-                )?;
-            }
+            run_step(rt, "settle", &dzb, &args, &paths.build, &[])?;
+            stack = staging;
+            staging_mode = true;
+            config::set_last_deploy_mode(paths, Some("staging"));
         }
-        let args = vec![
-            "settle".into(),
-            "-workspace".into(),
-            staging.display().to_string(),
-        ];
-        run_step(rt, "settle", &dzb, &args, &paths.build, &[])?;
-        stack = staging;
-        staging_plugins = external_plugins(plugins).join(",");
+        enabled_plugins = external.clone();
     }
 
     // ---- infra: postgres/redis, migrations, config rendering ----
@@ -966,12 +1262,7 @@ fn start_stack(rt: &Runtime, paths: &Paths, sel: &Selection) -> Result<(), Strin
         &InfraOptions {
             down: false,
             no_migrate: sel.no_migrate,
-            enable_plugins: staging_plugins
-                .split(',')
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(str::to_string)
-                .collect(),
+            enable_plugins: enabled_plugins.clone(),
             stack: stack.clone(),
         },
     )?;
@@ -1001,8 +1292,8 @@ fn start_stack(rt: &Runtime, paths: &Paths, sel: &Selection) -> Result<(), Strin
     rt.set_stack(&stack);
     rt.set_air(&air);
 
-    // ---- file-sync (in-process) ----
-    if !staging_plugins.is_empty() {
+    // ---- file-sync (in-process, staging mode only) ----
+    if staging_mode {
         // Remove legacy binary/log so no stale watcher remains.
         let _ = fs::remove_file(paths.build.join("bin").join("devsync.exe"));
         let _ = fs::remove_file(paths.build.join("bin").join("file-sync.exe"));
@@ -1014,8 +1305,8 @@ fn start_stack(rt: &Runtime, paths: &Paths, sel: &Selection) -> Result<(), Strin
                 .join("logs")
                 .join("devsync.log"),
         );
-        let plugins = filesync::split_ids(&staging_plugins);
-        start_file_sync(rt, paths, plugins)?;
+        let sync_plugins = filesync::split_ids(&external.join(","));
+        start_file_sync(rt, paths, sync_plugins)?;
     }
 
     // ---- vite bootstrap ----
@@ -1049,7 +1340,16 @@ fn start_stack(rt: &Runtime, paths: &Paths, sel: &Selection) -> Result<(), Strin
 
     // ---- spawn services ----
     rt.log(Tab::Global, "==> starting services");
-    let air_admin = paths.air_config("admin-api.toml");
+    let (air_admin, air_jobs) = match &zero_copy_gen {
+        Some(gen) => (
+            gen.join("air").join("admin-api.toml"),
+            gen.join("air").join("jobs-runner.toml"),
+        ),
+        None => (
+            paths.air_config("admin-api.toml"),
+            paths.air_config("jobs-runner.toml"),
+        ),
+    };
     spawn_process(
         rt,
         "admin-api",
@@ -1060,7 +1360,6 @@ fn start_stack(rt: &Runtime, paths: &Paths, sel: &Selection) -> Result<(), Strin
         &env,
         true,
     )?;
-    let air_jobs = paths.air_config("jobs-runner.toml");
     spawn_process(
         rt,
         "jobs-runner",
@@ -1071,6 +1370,17 @@ fn start_stack(rt: &Runtime, paths: &Paths, sel: &Selection) -> Result<(), Strin
         &env,
         true,
     )?;
+    let mut vite_env = env.clone();
+    if let Some(gen) = &zero_copy_gen {
+        vite_env.push((
+            "DEV_GUI_VITE_PLUGIN",
+            gen.join("vite-dev-plugin.mjs").display().to_string(),
+        ));
+        vite_env.push((
+            "DEV_GUI_VITE_CONFIG",
+            gen.join("vite.json").display().to_string(),
+        ));
+    }
     let comspec = std::env::var("ComSpec").unwrap_or_else(|_| "cmd.exe".into());
     spawn_process(
         rt,
@@ -1079,7 +1389,7 @@ fn start_stack(rt: &Runtime, paths: &Paths, sel: &Selection) -> Result<(), Strin
         comspec,
         &["/c".into(), "pnpm dev".into()],
         &admin_dir,
-        &env,
+        &vite_env,
         true,
     )?;
 
@@ -1133,6 +1443,8 @@ fn stop_stack(rt: &Runtime, paths: &Paths) -> Result<(), String> {
             stack: rt.stack_path().unwrap_or_else(|| paths.root.join("system")),
         },
     )?;
+    rt.set_zero_copy(false);
+    config::set_last_deploy_mode(paths, None);
     rt.log(Tab::Global, "==> dev stack stopped");
     Ok(())
 }
@@ -1146,6 +1458,8 @@ pub fn start_async(rt: Runtime, paths: Paths, sel: Selection) {
         if let Err(e) = start_stack(&rt, &paths, &sel) {
             rt.log(Tab::Global, format!("xx start failed: {e}"));
             kill_tracked(&rt, &SERVICE_NAMES);
+            rt.set_zero_copy(false);
+            config::set_last_deploy_mode(&paths, None);
             rt.refresh_ready(pg, redis);
             rt.set_phase(Phase::Idle);
         } else {
@@ -1243,6 +1557,14 @@ fn start_single_service(rt: &Runtime, paths: &Paths, name: &str) -> Result<(), S
     let stack = rt.stack_path().unwrap_or_else(|| paths.root.join("system"));
     match name {
         "file-sync" => {
+            if rt.zero_copy() {
+                log_service(
+                    rt,
+                    name,
+                    "==> file-sync skipped: zero-copy mode reads sources directly",
+                );
+                return Ok(());
+            }
             let plugins = external_plugins(&rt.sync_plugins());
             if plugins.is_empty() || stack == paths.root.join("system") {
                 log_service(rt, name, "==> file-sync skipped: raw mode (select plugins)");
@@ -1256,7 +1578,11 @@ fn start_single_service(rt: &Runtime, paths: &Paths, name: &str) -> Result<(), S
                 .air_path()
                 .or_else(|| which("air", &paths.build, &env))
                 .ok_or("air not found; run 启动 first")?;
-            let cfg = paths.air_config(&format!("{name}.toml"));
+            let plugins = rt.sync_plugins();
+            let zero_cfg = (rt.zero_copy() && !external_plugins(&plugins).is_empty())
+                .then(|| gen_dir(paths, &plugins).join("air").join(format!("{name}.toml")))
+                .filter(|cfg| cfg.is_file());
+            let cfg = zero_cfg.unwrap_or_else(|| paths.air_config(&format!("{name}.toml")));
             let args = vec!["-c".into(), cfg.display().to_string()];
             spawn_process(
                 rt,
@@ -1272,6 +1598,21 @@ fn start_single_service(rt: &Runtime, paths: &Paths, name: &str) -> Result<(), S
         "vite" => {
             let comspec = std::env::var("ComSpec").unwrap_or_else(|_| "cmd.exe".into());
             let args = vec!["/c".into(), "pnpm dev".into()];
+            let mut vite_env = env.clone();
+            let plugins = rt.sync_plugins();
+            if rt.zero_copy() && !external_plugins(&plugins).is_empty() {
+                let gen = gen_dir(paths, &plugins);
+                if gen.join("vite.json").is_file() && gen.join("vite-dev-plugin.mjs").is_file() {
+                    vite_env.push((
+                        "DEV_GUI_VITE_PLUGIN",
+                        gen.join("vite-dev-plugin.mjs").display().to_string(),
+                    ));
+                    vite_env.push((
+                        "DEV_GUI_VITE_CONFIG",
+                        gen.join("vite.json").display().to_string(),
+                    ));
+                }
+            }
             spawn_process(
                 rt,
                 name,
@@ -1279,7 +1620,7 @@ fn start_single_service(rt: &Runtime, paths: &Paths, name: &str) -> Result<(), S
                 comspec,
                 &args,
                 &stack.join("admin"),
-                &env,
+                &vite_env,
                 true,
             )?;
         }
@@ -1400,9 +1741,51 @@ fn start_monitor(rt: &Runtime, pg_port: u16, redis_port: u16) {
     });
 }
 
+/// Refresh button in zero-copy mode: regenerate the patched host files
+/// (page-map, registry, locales, overlay) from the current plugin sources. The
+/// plugin sources themselves are compiled/watched in place, so there is no copy
+/// step to run.
+fn refresh_zero_copy_gen(rt: &Runtime, paths: &Paths, plugins: &[String]) {
+    let external = external_plugins(plugins);
+    if external.is_empty() {
+        rt.log(
+            Tab::Console,
+            "==> refresh: zero-copy mode, no plugin selected",
+        );
+        return;
+    }
+    let system_dir = paths.root.join("system");
+    let gen = gen_dir(paths, plugins);
+    let dzb = paths.build.join("bin").join(dzb_exe_name());
+    match zero_copy_repo_dirs(paths, plugins) {
+        Ok(repos) => {
+            let args = devgen_args(&system_dir, &gen, &repos);
+            match run_step(
+                rt,
+                &format!("devgen (refresh) -> {}", gen.display()),
+                &dzb,
+                &args,
+                &paths.build,
+                &[],
+            ) {
+                Ok(()) => rt.log(
+                    Tab::Console,
+                    format!("==> refresh: zero-copy generated files refreshed -> {}", gen.display()),
+                ),
+                Err(e) => rt.log(Tab::Console, format!("xx refresh: devgen failed: {e}")),
+            }
+        }
+        Err(e) => rt.log(Tab::Console, format!("xx refresh: {e}")),
+    }
+}
+
 /// Probe ports and process ownership on demand, keeping button states and
-/// status text colours in sync with the real OS state.
+/// status text colours in sync with the real OS state. In zero-copy mode also
+/// regenerates the patched host files from the current plugin sources.
 pub fn refresh_status(rt: &Runtime, paths: &Paths) {
+    if rt.zero_copy() {
+        refresh_zero_copy_gen(rt, paths, &rt.sync_plugins());
+    }
     rt.refresh_ready(
         config::pg_port(&paths.deploy),
         config::redis_port(&paths.deploy),
@@ -1664,6 +2047,129 @@ pub fn stamp(line: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn zero_copy_gen_dir_lives_under_dot_state_dir() {
+        let root = PathBuf::from("C:/repo");
+        let paths = Paths {
+            deploy: root.join("build/deploy"),
+            build: root.join("build"),
+            root: root.clone(),
+            config_dir: root.join("build/deploy/dev-gui/air"),
+        };
+        assert_eq!(gen_root(&paths), root.join("build/bin/dev-gui/state/.gen"));
+        let plugins = vec!["system".to_string(), "member".to_string()];
+        assert_eq!(
+            gen_dir(&paths, &plugins),
+            gen_root(&paths).join(staging_dir_name(&plugins))
+        );
+    }
+
+    #[test]
+    fn zero_copy_air_config_uses_devbuild_and_selected_plugin_dirs() {
+        let base = std::env::temp_dir().join(format!("dev-gui-zcfg-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(base.join("build/bin")).unwrap();
+        fs::create_dir_all(base.join("system/admin")).unwrap();
+        let paths = Paths {
+            deploy: base.join("build/deploy"),
+            build: base.join("build"),
+            root: base.clone(),
+            config_dir: base.join("build/deploy/dev-gui/air"),
+        };
+        let plugins: Vec<String> = ["system", "member", "notice"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let gen = gen_dir(&paths, &plugins);
+        prepare_zero_copy_configs(&paths, &gen, &["member".to_string(), "notice".to_string()])
+            .unwrap();
+
+        let admin_cfg = fs::read_to_string(gen.join("air/admin-api.toml")).unwrap();
+        assert!(admin_cfg.contains("cmd = "), "{admin_cfg}");
+        assert!(admin_cfg.contains(" devbuild -gen "), "{admin_cfg}");
+        assert!(admin_cfg.contains("-pkg ./cmd/admin-api -out .air-admin-api/admin-api.exe"), "{admin_cfg}");
+        assert!(admin_cfg.contains("delay = 800"), "{admin_cfg}");
+        assert!(admin_cfg.contains("exclude_unchanged = true"), "{admin_cfg}");
+        assert!(admin_cfg.contains("root = '..\\..'"), "{admin_cfg}");
+        assert!(admin_cfg.contains(".air-admin-api"), "{admin_cfg}");
+        let jobs_cfg = fs::read_to_string(gen.join("air/jobs-runner.toml")).unwrap();
+        assert!(jobs_cfg.contains("-pkg ./cmd/jobs-runner -out .air-jobs-runner/jobs-runner.exe"), "{jobs_cfg}");
+
+        let sep = std::path::MAIN_SEPARATOR;
+        assert!(admin_cfg.contains(&format!("'system{sep}server'")), "{admin_cfg}");
+        assert!(admin_cfg.contains(&format!("'member{sep}server'")), "{admin_cfg}");
+        assert!(admin_cfg.contains(&format!("'notice{sep}server'")), "{admin_cfg}");
+
+        let vite_cfg = fs::read_to_string(gen.join("vite.json")).unwrap();
+        assert!(vite_cfg.contains("\"id\": \"member\""), "{vite_cfg}");
+        assert!(vite_cfg.contains("\"id\": \"notice\""), "{vite_cfg}");
+        assert!(!vite_cfg.contains("\"id\": \"system\""), "{vite_cfg}");
+        assert!(vite_cfg.contains("genAdmin"), "{vite_cfg}");
+        let plugin = fs::read_to_string(gen.join("vite-dev-plugin.mjs")).unwrap();
+        assert!(plugin.contains("dev-gui-zero-copy"), "{plugin}");
+
+        // Unchanged regeneration keeps mtimes stable.
+        let before = fs::metadata(gen.join("air/admin-api.toml")).unwrap().modified().unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+        prepare_zero_copy_configs(&paths, &gen, &["member".to_string(), "notice".to_string()])
+            .unwrap();
+        let after = fs::metadata(gen.join("air/admin-api.toml")).unwrap().modified().unwrap();
+        assert_eq!(before, after);
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn zero_copy_repo_dirs_requires_local_checkout_with_manifest() {
+        let base = std::env::temp_dir().join(format!("dev-gui-zrepos-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(base.join("member")).unwrap();
+        let paths = Paths {
+            deploy: base.join("build/deploy"),
+            build: base.join("build"),
+            root: base.clone(),
+            config_dir: base.join("air"),
+        };
+        let plugins: Vec<String> = ["system", "member"].iter().map(|s| s.to_string()).collect();
+        let err = zero_copy_repo_dirs(&paths, &plugins).unwrap_err();
+        assert!(err.contains("manifest.json"), "{err}");
+        fs::write(base.join("member/manifest.json"), "{}").unwrap();
+        let repos = zero_copy_repo_dirs(&paths, &plugins).unwrap();
+        assert_eq!(repos.len(), 1);
+        assert_eq!(repos[0].0, "member");
+        let missing: Vec<String> = ["system", "notice"].iter().map(|s| s.to_string()).collect();
+        assert!(zero_copy_repo_dirs(&paths, &missing).is_err());
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn zero_copy_config_air_paths_are_space_free_relatives() {
+        let base = std::env::temp_dir().join(format!("dev-gui-zspace-{}-a b", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(base.join("build/bin")).unwrap();
+        let paths = Paths {
+            deploy: base.join("build/deploy"),
+            build: base.join("build"),
+            root: base.clone(),
+            config_dir: base.join("air"),
+        };
+        let gen = gen_dir(&paths, &["system".into(), "member".into()]);
+        let cfg = render_zero_copy_air_config("admin-api", &paths, &gen, &["member".to_string()]);
+        let cmd_line = cfg
+            .lines()
+            .find(|l| l.trim_start().starts_with("cmd = "))
+            .unwrap();
+        assert!(cmd_line.contains("devbuild -gen"), "{cmd_line}");
+        for token in cmd_line
+            .trim_start()
+            .trim_start_matches("cmd = '")
+            .trim_end_matches('\'')
+            .split_whitespace()
+        {
+            assert!(!token.contains(' '), "cmd token contains a space: {token}");
+        }
+        let _ = fs::remove_dir_all(&base);
+    }
 
     #[test]
     fn staging_root_lives_under_build_bin() {

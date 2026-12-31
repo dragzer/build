@@ -139,6 +139,10 @@ fn draw_configuration(app: &mut DevGuiApp, ui: &mut egui::Ui) {
                 app.no_migrate = !app.no_migrate;
                 app.save_config();
             });
+            mode_pill(ui, s.zero_copy, app.zero_copy, p, |_ui| {
+                app.zero_copy = !app.zero_copy;
+                app.save_config();
+            });
             ui.add_space(4.0);
             ui.label(RichText::new(s.plugins).size(11.5).color(p.muted));
             let entries: Vec<(String, bool)> = app.plugin_checks.clone();
