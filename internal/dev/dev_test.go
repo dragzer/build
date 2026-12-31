@@ -492,9 +492,10 @@ func TestServicePort(t *testing.T) {
 	if got := ServicePort("jobs-runner", DeployEnv{}); got != JobsPort {
 		t.Errorf("ServicePort(jobs-runner) = %d, want %d", got, JobsPort)
 	}
-	e := DeployEnv{m: map[string]string{"WEB_PORT": "6000"}}
-	if got := ServicePort("admin-web", e); got != 6000 {
-		t.Errorf("ServicePort(admin-web) = %d, want 6000", got)
+	// deploy/.env WEB_PORT only steers the docker compose publish mapping;
+	// the native dev listeners are fixed (see ServicePort).
+	if got := ServicePort("admin-web", DeployEnv{m: map[string]string{"WEB_PORT": "6000"}}); got != WebPort {
+		t.Errorf("ServicePort(admin-web) = %d, want %d", got, WebPort)
 	}
 	if got := ServicePort("unknown", DeployEnv{}); got != 0 {
 		t.Errorf("ServicePort(unknown) = %d, want 0", got)

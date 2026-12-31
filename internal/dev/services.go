@@ -28,15 +28,18 @@ var ServiceNames = []string{"admin-api", "jobs-runner", "admin-web"}
 // ServiceTargets is the canonical target list for CLI parsing.
 var ServiceTargets = []string{"admin-api", "jobs-runner", "admin-web"}
 
-// ServicePort returns the port a service listens on.
+// ServicePort returns the port a service listens on. Host services run from
+// the rendered .dev-local configs, whose ports are fixed (deploy/.env
+// API_PORT/WEB_PORT only steer the docker compose publish mapping, not the
+// native dev listeners).
 func ServicePort(name string, env DeployEnv) int {
 	switch name {
 	case "admin-api":
-		return atoiOr(env.Get("API_PORT", "5280"), APIPort)
+		return APIPort
 	case "jobs-runner":
 		return JobsPort
 	case "admin-web":
-		return atoiOr(env.Get("WEB_PORT", "5279"), WebPort)
+		return WebPort
 	}
 	return 0
 }
