@@ -2565,6 +2565,36 @@ mod tests {
     }
 
     #[test]
+    fn zero_copy_configs_support_system_only_selection() {
+        let base =
+            std::env::temp_dir().join(format!("dev-gui-zcfg-core-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(base.join("build/bin")).unwrap();
+        fs::create_dir_all(base.join("system/admin")).unwrap();
+        let paths = Paths {
+            deploy: base.join("build/deploy"),
+            build: base.join("build"),
+            root: base.clone(),
+            config_dir: base.join("build/deploy/dev-gui/air"),
+        };
+        let gen = gen_dir(&paths, &["system".to_string()]);
+        prepare_zero_copy_configs(&paths, &gen, &[]).unwrap();
+
+        let sep = std::path::MAIN_SEPARATOR;
+        let admin_cfg = fs::read_to_string(gen.join("air/admin-api.toml")).unwrap();
+        assert!(admin_cfg.contains(&format!("include_dir = ['system{sep}server']")), "{admin_cfg}");
+        assert!(!admin_cfg.contains("member"), "{admin_cfg}");
+        assert!(!admin_cfg.contains("notice"), "{admin_cfg}");
+        assert!(!admin_cfg.contains("social"), "{admin_cfg}");
+
+        let vite_cfg = fs::read_to_string(gen.join("vite.json")).unwrap();
+        assert!(vite_cfg.contains("\"plugins\": [\n\n  ]"), "{vite_cfg}");
+        assert!(!vite_cfg.contains("\"id\""), "{vite_cfg}");
+        assert!(gen.join("vite-dev-plugin.mjs").is_file());
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
     fn zero_copy_repo_dirs_requires_local_checkout_with_manifest() {
         let base = std::env::temp_dir().join(format!("dev-gui-zrepos-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
@@ -2584,6 +2614,40 @@ mod tests {
         assert_eq!(repos[0].0, "member");
         let missing: Vec<String> = ["system", "notice"].iter().map(|s| s.to_string()).collect();
         assert!(zero_copy_repo_dirs(&paths, &missing).is_err());
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn zero_copy_repo_dirs_maps_all_selected_plugins_in_order() {
+        let base = std::env::temp_dir().join(format!("dev-gui-zrepos3-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        for id in ["member", "notice", "social"] {
+            fs::create_dir_all(base.join(id)).unwrap();
+            fs::write(base.join(id).join("manifest.json"), "{}").unwrap();
+        }
+        let paths = Paths {
+            deploy: base.join("build/deploy"),
+            build: base.join("build"),
+            root: base.clone(),
+            config_dir: base.join("air"),
+        };
+        let plugins: Vec<String> = ["system", "member", "notice", "social"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let repos = zero_copy_repo_dirs(&paths, &plugins).unwrap();
+        let ids: Vec<&str> = repos.iter().map(|(id, _)| id.as_str()).collect();
+        assert_eq!(ids, vec!["member", "notice", "social"]);
+        for (id, dir) in &repos {
+            assert_eq!(dir, &base.join(id));
+        }
+
+        // Selecting only the built-in core yields no external repos, so the
+        // zero-copy pipeline must also accept an empty plugin set.
+        let only_core = vec!["system".to_string()];
+        assert!(zero_copy_repo_dirs(&paths, &only_core)
+            .unwrap()
+            .is_empty());
         let _ = fs::remove_dir_all(&base);
     }
 
