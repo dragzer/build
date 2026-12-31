@@ -76,7 +76,8 @@ impl DevGuiApp {
                 .filter(|(_, checked)| *checked)
                 .map(|(name, _)| name.clone())
                 .collect();
-            rt.set_sync_plugins(initial);
+            rt.set_sync_plugins(initial.clone());
+            orchestrate::resume_zero_copy_watch(&rt, &paths, &initial);
             rt
         };
         let startup_checking = Arc::new(AtomicBool::new(true));

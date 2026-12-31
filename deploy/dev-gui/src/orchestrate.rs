@@ -1343,6 +1343,27 @@ fn stop_zero_copy_watch(rt: &Runtime) -> bool {
     }
 }
 
+/// Resume the zero-copy input watcher when this GUI attaches to a zero-copy
+/// stack left running by an earlier session. Without it, manifest/locale
+/// edits would keep the old generated files until Start is pressed again.
+pub(crate) fn resume_zero_copy_watch(rt: &Runtime, paths: &Paths, plugins: &[String]) {
+    if !rt.zero_copy() || rt.genwatch_active() {
+        return;
+    }
+    let snap = procs::snapshot();
+    let running = !procs::service_pids(&snap, "admin-api").is_empty()
+        || !procs::service_pids(&snap, "jobs-runner").is_empty();
+    if !running {
+        return;
+    }
+    if let Err(e) = start_zero_copy_watch(rt, paths, plugins) {
+        rt.log(
+            Tab::Console,
+            format!("xx zero-copy input watcher unavailable: {e}"),
+        );
+    }
+}
+
 /// Restart the Go services after the watcher republished server-side generated
 /// inputs (embedded locale packs). Both services run under air, so killing the
 /// air tree and spawning a fresh instance makes air rerun `dzb devbuild` with
@@ -2032,6 +2053,7 @@ fn refresh_zero_copy_gen(rt: &Runtime, paths: &Paths, plugins: &[String]) {
     match zero_copy_repo_dirs(paths, plugins) {
         Ok(repos) => {
             let args = devgen_args(&system_dir, &gen, &repos);
+            let before = file_stamps(&zero_copy_server_outputs(&gen));
             match run_step(
                 rt,
                 &format!("devgen (refresh) -> {}", gen.display()),
@@ -2040,10 +2062,23 @@ fn refresh_zero_copy_gen(rt: &Runtime, paths: &Paths, plugins: &[String]) {
                 &paths.build,
                 &[],
             ) {
-                Ok(()) => rt.log(
-                    Tab::Console,
-                    format!("==> refresh: zero-copy generated files refreshed -> {}", gen.display()),
-                ),
+                Ok(()) => {
+                    rt.log(
+                        Tab::Console,
+                        format!(
+                            "==> refresh: zero-copy generated files refreshed -> {}",
+                            gen.display()
+                        ),
+                    );
+                    let after = file_stamps(&zero_copy_server_outputs(&gen));
+                    if after != before {
+                        rt.log(
+                            Tab::Console,
+                            "==> refresh: server-side generated inputs changed, restarting backend",
+                        );
+                        restart_zero_copy_backend(rt, paths);
+                    }
+                }
                 Err(e) => rt.log(Tab::Console, format!("xx refresh: devgen failed: {e}")),
             }
         }
