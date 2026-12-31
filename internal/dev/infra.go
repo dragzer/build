@@ -26,6 +26,10 @@ type Infra struct {
 	Project     string
 	StackRoot   string
 	Out         io.Writer // progress output (default os.Stdout)
+
+	backendOnce sync.Once
+	Backend     Backend
+	backendErr  error
 }
 
 // NewInfra builds the Docker infra driver for the given paths and mode.
@@ -60,23 +64,21 @@ func (in *Infra) composeArgs(args ...string) []string {
 	return append(out, args...)
 }
 
-// wslDaemonRelayAddr is the TCP endpoint of the user-level socat relay inside
-// WSL (systemd user unit docker-tcp-relay.service) that forwards to the WSL
-// docker engine's unix socket. Windows-native `dev` runs postgres/redis
-// against that daemon through it, while air/vite run natively on Windows.
-const wslDaemonRelayAddr = "tcp://127.0.0.1:2375"
+// wslDaemonRelayAddr, dockerDesktopPipe and the backend resolution live in
+// backend.go.
 
-// dockerEnv returns the environment for docker CLI invocations. On Windows it
-// defaults DOCKER_HOST to the WSL relay unless the caller set one explicitly
-// (e.g. a real Docker Desktop install keeps working via DOCKER_HOST or a
-// named pipe already present in the environment).
-func dockerEnv() []string {
-	env := os.Environ()
-	if runtime.GOOS != "windows" || hasEnvKey(env, "DOCKER_HOST") {
-		return env
-	}
-	return append(env, "DOCKER_HOST="+wslDaemonRelayAddr)
+// ensureBackend resolves the docker backend lazily (and once per driver
+// instance; the per-process memo in ResolveBackend keeps repeat calls cheap).
+func (in *Infra) ensureBackend() (Backend, error) {
+	in.backendOnce.Do(func() {
+		in.Backend, in.backendErr = ResolveBackend(in.Paths, false)
+	})
+	return in.Backend, in.backendErr
 }
+
+// ResolvedBackend exposes the docker backend selection to callers outside
+// the package.
+func (in *Infra) ResolvedBackend() (Backend, error) { return in.ensureBackend() }
 
 func hasEnvKey(env []string, key string) bool {
 	prefix := key + "="
@@ -125,17 +127,29 @@ func daemonPath(p string) string {
 }
 
 // composeEnv satisfies the ${STACK_ROOT:?} / ${DEPLOY_DIR:?} interpolations,
-// routing DOCKER_HOST to the WSL relay and translating host paths on Windows.
+// routing DOCKER_HOST to the resolved backend and translating host paths
+// only for daemons that need it (WSL).
 func (in *Infra) composeEnv() []string {
-	return append(dockerEnv(),
-		"STACK_ROOT="+daemonPath(in.StackRoot),
-		"DEPLOY_DIR="+daemonPath(in.Paths.Deploy),
+	env := os.Environ()
+	if in.Backend.Endpoint != "" && !hasEnvKey(env, "DOCKER_HOST") {
+		env = append(env, "DOCKER_HOST="+in.Backend.Endpoint)
+	}
+	root, deploy := in.StackRoot, in.Paths.Deploy
+	if in.Backend.TranslatePaths {
+		root, deploy = daemonPath(root), daemonPath(deploy)
+	}
+	return append(env,
+		"STACK_ROOT="+root,
+		"DEPLOY_DIR="+deploy,
 	)
 }
 
 // compose runs docker compose; capture returns combined output instead of
 // streaming into the log.
 func (in *Infra) compose(capture bool, args ...string) (string, error) {
+	if _, err := in.ensureBackend(); err != nil {
+		return "", err
+	}
 	cmd := exec.Command("docker", in.composeArgs(args...)...)
 	cmd.Env = in.composeEnv()
 	if capture {
@@ -153,6 +167,9 @@ func (in *Infra) compose(capture bool, args ...string) (string, error) {
 
 // composeStdin runs docker compose piping stdin (used for psql batches).
 func (in *Infra) composeStdin(stdin []byte, args ...string) (string, error) {
+	if _, err := in.ensureBackend(); err != nil {
+		return "", err
+	}
 	cmd := exec.Command("docker", in.composeArgs(args...)...)
 	cmd.Env = in.composeEnv()
 	var buf bytes.Buffer
@@ -163,25 +180,18 @@ func (in *Infra) composeStdin(stdin []byte, args ...string) (string, error) {
 	return buf.String(), err
 }
 
-// DockerAvailable reports whether the docker daemon responds.
+// DockerAvailable reports whether the docker daemon responds. The backend
+// resolution doubles as the reachability probe, so failures carry the full
+// repair guidance (see resolveBackend).
 func (in *Infra) DockerAvailable() error {
 	if _, err := exec.LookPath("docker"); err != nil {
-		return errors.New("docker CLI not found; install Docker Desktop (macOS/Windows) or Docker Engine (Linux)")
+		return errors.New("docker CLI not found; install Docker Desktop (macOS/Windows) or Docker Engine (Linux/WSL)")
 	}
-	cmd := exec.Command("docker", "info")
-	cmd.Env = dockerEnv()
-	if out, err := cmd.CombinedOutput(); err != nil {
-		msg := strings.TrimSpace(string(out))
-		if msg == "" {
-			msg = err.Error()
-		}
-		if runtime.GOOS == "windows" {
-			msg += "\n(on Windows the default daemon is the WSL relay " + wslDaemonRelayAddr +
-				"; inside WSL check: systemctl --user status docker-tcp-relay)"
-		}
-		return fmt.Errorf("docker daemon is not running: %s", msg)
+	b, err := in.ensureBackend()
+	if err != nil {
+		return err
 	}
-	return nil
+	return probeDocker(b.Endpoint)
 }
 
 // Up brings postgres and redis up and waits for readiness.

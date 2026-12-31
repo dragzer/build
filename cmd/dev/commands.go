@@ -147,6 +147,7 @@ func devRunConfig(args []string) error {
 	var jsonOut bool
 	fs := clikit.NewFlagSet("config")
 	fs.BoolVar(&jsonOut, "json", false, "print JSON")
+	backend := fs.String("docker-backend", "", "docker backend override: auto|desktop|wsl")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -154,19 +155,71 @@ func devRunConfig(args []string) error {
 	if err != nil {
 		return err
 	}
+	if strings.TrimSpace(*backend) != "" {
+		var override string
+		switch strings.ToLower(strings.TrimSpace(*backend)) {
+		case "auto":
+			override = ""
+		case "desktop", "wsl":
+			override = strings.ToLower(strings.TrimSpace(*backend))
+		default:
+			return fmt.Errorf("unknown docker backend %q (want auto, desktop or wsl)", *backend)
+		}
+		stack.Conf.DockerBackend = override
+		if err := dev.SaveAppConf(stack.Paths, stack.Conf); err != nil {
+			return err
+		}
+		shown := override
+		if shown == "" {
+			shown = "auto"
+		}
+		fmt.Printf("config: docker backend override -> %s\n", shown)
+	}
+	backendKind, backendEndpoint := "unreachable", ""
+	if b, berr := stack.InfraDriver().ResolvedBackend(); berr == nil {
+		backendKind, backendEndpoint = string(b.Kind), b.Endpoint
+	}
 	if jsonOut {
 		return json.NewEncoder(os.Stdout).Encode(map[string]any{
-			"root":      stack.Paths.Root,
-			"build":     stack.Paths.Build,
-			"deploy":    stack.Paths.Deploy,
-			"plugins":   stack.Plugins,
-			"genDir":    stack.Paths.GenDir(stack.Plugins),
-			"noMigrate": stack.NoMigrate,
+			"root":           stack.Paths.Root,
+			"build":          stack.Paths.Build,
+			"deploy":         stack.Paths.Deploy,
+			"plugins":        stack.Plugins,
+			"genDir":         stack.Paths.GenDir(stack.Plugins),
+			"noMigrate":      stack.NoMigrate,
+			"dockerBackend":  backendKind,
+			"dockerEndpoint": backendEndpoint,
 		})
 	}
-	fmt.Printf("root:     %s\nbuild:    %s\ndeploy:   %s\ngen dir:  %s\nplugins:  %s\n",
+	fmt.Printf("root:     %s\nbuild:    %s\ndeploy:   %s\ngen dir:  %s\nplugins:  %s\nbackend:  %s (%s)\n",
 		stack.Paths.Root, stack.Paths.Build, stack.Paths.Deploy,
-		stack.Paths.GenDir(stack.Plugins), strings.Join(stack.Plugins, ", "))
+		stack.Paths.GenDir(stack.Plugins), strings.Join(stack.Plugins, ", "),
+		backendKind, dev.DisplayEndpoint(backendEndpoint))
+	return nil
+}
+
+// devRunDocker implements `dev docker [-probe]`: report the resolved docker
+// backend; -probe re-runs detection and refreshes the app.conf cache.
+func devRunDocker(args []string) error {
+	probe := fsBoolFlag(args, "-probe") || fsBoolFlag(args, "--probe")
+	stack, err := newStack(nil, false)
+	if err != nil {
+		return err
+	}
+	b, err := dev.ResolveBackend(stack.Paths, probe)
+	if err != nil {
+		return err
+	}
+	translate := "none (host paths passed through)"
+	if b.TranslatePaths {
+		translate = "wslpath (host paths mapped into the daemon filesystem)"
+	}
+	fmt.Printf("docker backend: %s\nendpoint:       %s\npaths:          %s\n",
+		b.Kind, dev.DisplayEndpoint(b.Endpoint), translate)
+	if err := stack.InfraDriver().DockerAvailable(); err != nil {
+		return fmt.Errorf("daemon check failed: %w", err)
+	}
+	fmt.Println("daemon:         reachable")
 	return nil
 }
 

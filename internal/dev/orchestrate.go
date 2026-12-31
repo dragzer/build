@@ -680,6 +680,11 @@ func (s *Stack) Status() Status {
 		Postgres: Component{Port: env.PGPort()},
 		Redis:    Component{Port: env.RedisPort()},
 	}
+	if b, err := infra.ResolvedBackend(); err == nil {
+		st.Backend = string(b.Kind)
+	} else {
+		st.Backend = "unreachable"
+	}
 	st.Postgres.Running = infra.PostgresRunning()
 	st.Redis.Running = infra.RedisRunning() && RedisPing(env.RedisPort(), env.RedisPassword())
 	for _, svc := range ServiceTargets {
