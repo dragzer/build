@@ -10,14 +10,12 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"github.com/dragzer/build/internal/pluginpkg"
@@ -59,8 +57,6 @@ func main() {
 		err = cmdSettle(args)
 	case "gen-openapi":
 		err = cmdGenOpenAPI(args)
-	case "edition":
-		err = cmdEdition(args)
 	case "version", "--version", "-v":
 		v := pluginpkg.EngineVersion
 		if buildVersion != "" {
@@ -102,7 +98,6 @@ commands:
   doctor         check contracts, edition/lock integrity and plugin dependencies
   lock           resolve refs to commit SHAs and write release.lock.json
   settle         normalise go.mod/go.sum/pnpm-lock.yaml of an assembled workspace
-  edition        inspect an explicit single-file edition manifest (-file)
   gen-openapi    generate/compare per-edition OpenAPI golden files
   version        print the CLI contract version
 `)
@@ -411,69 +406,6 @@ func cmdDoctor(args []string) error {
 	}
 	fmt.Println("doctor: ok")
 	return nil
-}
-
-func cmdEdition(args []string) error {
-	if len(args) == 0 {
-		return errors.New("usage: dzb edition <list|plugins> -file FILE [-name NAME]")
-	}
-	sub := args[0]
-	fs := newFlagSet("edition " + sub)
-	file := fs.String("file", pluginpkg.DefaultEditionFile, "single-file edition manifest (required)")
-	name := fs.String("name", "", "edition name (required for plugins)")
-	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: dzb edition <list|plugins> -file FILE [-name NAME]")
-	}
-	if err := fs.Parse(args[1:]); err != nil {
-		return err
-	}
-	if strings.TrimSpace(*file) == "" {
-		return errors.New("-file is required (edition manifests are no longer shipped in the build repo)")
-	}
-	set, err := pluginpkg.LoadEditionSet(*file)
-	if err != nil {
-		return err
-	}
-	switch sub {
-	case "list":
-		names := make([]string, 0, len(set))
-		for k := range set {
-			names = append(names, k)
-		}
-		sort.Strings(names)
-		data, err := json.Marshal(names)
-		if err != nil {
-			return err
-		}
-		fmt.Println(string(data))
-		return nil
-	case "plugins":
-		if strings.TrimSpace(*name) == "" {
-			return errors.New("-name is required for dzb edition plugins")
-		}
-		e, ok := set[*name]
-		if !ok {
-			return fmt.Errorf("edition %q not found in %s", *name, *file)
-		}
-		type pluginRef struct {
-			ID     string `json:"id"`
-			Repo   string `json:"repo"`
-			Ref    string `json:"ref"`
-			Subdir string `json:"subdir,omitempty"`
-		}
-		items := make([]pluginRef, 0, len(e.Plugins))
-		for _, p := range e.Plugins {
-			items = append(items, pluginRef{ID: p.ID, Repo: p.Repo, Ref: p.Ref, Subdir: p.Subdir})
-		}
-		data, err := json.Marshal(items)
-		if err != nil {
-			return err
-		}
-		fmt.Println(string(data))
-		return nil
-	default:
-		return fmt.Errorf("unknown edition subcommand %q (expected list or plugins)", sub)
-	}
 }
 
 func cmdLock(args []string) error {
