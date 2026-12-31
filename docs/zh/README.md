@@ -60,7 +60,7 @@ dzb gen-openapi -workspace /tmp/staging -edition full -golden-dir website/openap
 - **前端布局**：`admin/pages/...`、`admin/shared/...`、`admin/locales/{zh,en}.json`、`admin/page-map.json`（旧单目标）或 `admin/` 下的同名路径；`admin/shared` 会复制到 `admin/src/plugins/<id>/shared/`。
 - **Staging 清单**：每次装配都会写入/更新 `<staging>/.dragz-assemble-manifest.json`，记录各插件写入的文件。
 - **Docker 上下文**：每个业务镜像都以装配后的 staging 根目录为构建上下文；Dockerfile 在 `deploy/docker/`，配置模板与 `nginx.conf` 由 `dzb staging/assemble -build-dir` 复制到 `<staging>/.build-assets/deploy/`，根 `.dockerignore` 复制为 `<staging>/.dockerignore`。
-- **部署入口**：`deploy/scripts/*.sh` 与根 `Makefile`（`make help`）：`make up` 构建并启动全栈，`make migrate` / `backup` / `restore` / `rollback`，`make deploy TAG=v1.2.0` 走 `compose.prod.yaml` 拉镜像仓库预构建镜像上线。开发热更新用 `dzb local`（源码 `internal/dev/`）：Docker 起 postgres/redis，air/Vite 在宿主机热重载，`dzb local up/status/logs/down/open` 管理进程，`dzb local pg|redis ...` 管理数据，交互面板 `dzb local`（TUI）；Windows 上服务与热重载原生运行，postgres/redis 容器经 loopback 中继使用 WSL 内的 docker 引擎；k3s 部署见 `deploy/k8s/` 与其中的 `README.md`。
+- **部署入口**：`deploy/scripts/*.sh` 与根 `Makefile`（`make help`）：`make up` 构建并启动全栈，`make migrate` / `backup` / `restore` / `rollback`，`make deploy TAG=v1.2.0` 走 `compose.prod.yaml` 拉镜像仓库预构建镜像上线。开发热更新用 `dev`（独立 CLI，构建自 `cmd/dev`，运行时在 `internal/dev/`）：Docker 起 postgres/redis，air/Vite 在宿主机热重载，`dev up/status/logs/down/open` 管理进程，`dev pg|redis ...` 管理数据，交互面板 `dev`（TUI）；Windows 上服务与热重载原生运行，postgres/redis 容器自动选择 docker 后端（Docker Desktop 管道或 WSL 中继，`dev docker` 可查看）；k3s 部署见 `deploy/k8s/` 与其中的 `README.md`。
 - **锁文件**：`release.lock.json` 仅由 `dzb lock` 生成（引用解析为完整 commit SHA，并记录合并后的 go.mod/go.sum/pnpm-lock.yaml 哈希）。构建时校验哈希，从不改写锁文件。
 
 构建、发布、部署、golden SOP 与密钥管理详见 [docs/](docs/)（英文见 [../en/docs/](../en/docs/)）。

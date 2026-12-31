@@ -77,12 +77,12 @@ dzb gen-openapi -workspace /tmp/staging -edition full -golden-dir website/openap
   (`make help`): `make up` builds and starts the stack, `make migrate` /
   `backup` / `restore` / `rollback`, `make deploy TAG=v1.2.0` rolls out the
   prebuilt registry images through `compose.prod.yaml`. For hot reload use
-  `dzb local` (source `internal/dev/`): postgres/redis run in Docker while
-  air/Vite hot-reload on the host; `dzb local up/status/logs/down/open`
-  manage the processes, `dzb local pg|redis ...` manages data, and a bare
-  `dzb local` opens the interactive panel (TUI). On Windows the services and
-  hot reload run natively while postgres/redis reach the WSL docker engine
-  through a loopback relay; k3s manifests live in `deploy/k8s/` with their
+  `dev` (standalone CLI built from `cmd/dev`, runtime in `internal/dev/`): postgres/redis run in Docker while
+  air/Vite hot-reload on the host; `dev up/status/logs/down/open`
+  manage the processes, `dev pg|redis ...` manages data, and a bare
+  `dev` opens the interactive panel (TUI). On Windows the services and
+  hot reload run natively while postgres/redis reach the auto-selected docker
+  backend (Docker Desktop pipe or the WSL relay; `dev docker` shows it); k3s manifests live in `deploy/k8s/` with their
   own `README.md`.
 - **Lockfile**: `release.lock.json` is produced only by `dzb lock`
   (refs resolved to full commit SHAs, merged go.mod/go.sum/pnpm-lock.yaml
