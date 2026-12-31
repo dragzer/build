@@ -853,48 +853,34 @@ fn which(exe: &str, cwd: &Path, env: &[(&str, String)]) -> Option<String> {
         .map(str::to_string)
 }
 
-/// Kill leftover dev processes from earlier runs or a crashed GUI.
+/// Kill leftover dev processes from earlier runs or a crashed GUI. Only
+/// processes whose command line points into this workspace are touched, so
+/// other checkouts' air / service processes stay alive.
 fn stop_sweep(paths: &Paths, env: &[(&str, String)]) {
     // `devsync.exe` is kept only to clean up leftovers from older dev-gui runs.
     for exe in ["devsync.exe", "air.exe", "admin-api.exe", "jobs-runner.exe"] {
-        let args = vec!["/IM".to_string(), exe.to_string(), "/F".to_string()];
-        let _ = make_cmd("taskkill", &args, &paths.build, env).output();
+        procs::kill_scoped_image(exe, &paths.root, env);
     }
 
-    let air_filter = "*air*win*toml*";
     let node_filter = "*vite*";
     let admin_pattern = format!("*{}*", paths.root.join("system").join("admin").display());
     let staging_pattern = format!("*{}*", staging_root(paths).display());
-    let zero_copy_air_filter = "*state*.gen*toml*";
     let ps = format!(
-        "Get-CimInstance Win32_Process | Where-Object {{ ($_.Name -eq 'air.exe' -and ($_.CommandLine -like '{air_filter}' -or $_.CommandLine -like '{zero_copy_air_filter}')) -or ($_.Name -eq 'node.exe' -and $_.CommandLine -like '{node_filter}' -and ($_.CommandLine -like '{admin_pattern}' -or $_.CommandLine -like '{staging_pattern}')) }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}"
+        "Get-CimInstance Win32_Process | Where-Object {{ ($_.Name -eq 'node.exe' -and $_.CommandLine -like '{node_filter}' -and ($_.CommandLine -like '{admin_pattern}' -or $_.CommandLine -like '{staging_pattern}')) }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}"
     );
     let args = vec!["-NoProfile".to_string(), "-Command".to_string(), ps];
     let _ = make_cmd("powershell.exe", &args, &paths.build, env).output();
 
     // Kill whatever is still listening on the frontend port (5279).
-    kill_port(paths, env, ":5279");
+    kill_port(paths, env, 5279);
 }
 
-/// taskkill whatever PID is LISTENING on `port` (e.g. ":5279").
-fn kill_port(paths: &Paths, env: &[(&str, String)], port: &str) {
+/// taskkill whatever PID is LISTENING on `port` (e.g. 5279). The local
+/// address column must match the port exactly, so 5279 never matches 52790.
+fn kill_port(paths: &Paths, env: &[(&str, String)], port: u16) {
     if let Ok(out) = make_cmd("netstat", &["-ano".to_string()], &paths.build, env).output() {
         let text = String::from_utf8_lossy(&out.stdout);
-        let mut pids = Vec::new();
-        for line in text.lines() {
-            if line.contains(port) && line.contains("LISTENING") {
-                if let Some(pid) = line
-                    .split_whitespace()
-                    .last()
-                    .and_then(|s| s.parse::<u32>().ok())
-                {
-                    if pid != std::process::id() && !pids.contains(&pid) {
-                        pids.push(pid);
-                    }
-                }
-            }
-        }
-        for pid in pids {
+        for pid in procs::parse_listening_pids(&text, port) {
             let args = vec!["/PID".to_string(), pid.to_string(), "/F".to_string()];
             let _ = make_cmd("taskkill", &args, &paths.build, env).output();
         }
@@ -959,6 +945,12 @@ fn ensure_dzb(rt: &Runtime, paths: &Paths) -> Result<PathBuf, String> {
         Ok(exe_time) => {
             has_newer_go_source(&paths.build.join("cmd").join("dzb"), exe_time)
                 || has_newer_go_source(&paths.build.join("internal").join("pluginpkg"), exe_time)
+                || ["go.mod", "go.sum"].iter().any(|name| {
+                    fs::metadata(paths.build.join(name))
+                        .and_then(|m| m.modified())
+                        .map(|t| t > exe_time)
+                        .unwrap_or(false)
+                })
         }
         Err(_) => true,
     };
@@ -1098,6 +1090,24 @@ fn render_zero_copy_air_config(svc: &str, paths: &Paths, gen: &Path, plugins: &[
         .map(|d| toml_string(d))
         .collect::<Vec<_>>()
         .join(", ");
+    // air matches exclude_dir against paths relative to `root` (the workspace
+    // root here), so nested build/temp dirs must be listed with their full
+    // relative path; a bare basename only matches a same-named root child.
+    let exclude_dirs = vec![
+        format!("system{sep}server{sep}.air-admin-api"),
+        format!("system{sep}server{sep}.air-jobs-runner"),
+        format!("system{sep}server{sep}.dev-local"),
+        "docs".to_string(),
+        "tmp".to_string(),
+        "bin".to_string(),
+        "node_modules".to_string(),
+        "build".to_string(),
+    ];
+    let exclude = exclude_dirs
+        .iter()
+        .map(|d| toml_string(d))
+        .collect::<Vec<_>>()
+        .join(", ");
     format!(
         "# Generated by dev-gui (zero-copy mode); rewritten on every Start.\n\
 root = '..\\..'\n\
@@ -1108,7 +1118,7 @@ tmp_dir = {tmp}\n\
   bin = \"{bin}\"\n\
   args_bin = [\"-f\", \".dev-local/{svc}.yaml\"]\n\
   delay = 800\n\
-  exclude_dir = [\"docs\", \"tmp\", \"bin\", \".air-admin-api\", \".air-jobs-runner\", \".dev-local\", \"node_modules\", \"build\"]\n\
+  exclude_dir = [{exclude}]\n\
   exclude_regex = [\"_test\\\\.go$\"]\n\
   include_ext = [\"go\", \"sql\"]\n\
   include_dir = [{include}]\n\
@@ -1126,6 +1136,7 @@ tmp_dir = {tmp}\n\
         bin = bin,
         svc = svc,
         include = include,
+        exclude = exclude,
     )
 }
 
@@ -1976,10 +1987,10 @@ pub fn stop_service_async(rt: Runtime, paths: Paths, name: &'static str) {
         if !procs::kill_service(name, &extra, &env) {
             match name {
                 "admin-api" | "jobs-runner" | "devsync" => {
-                    let args = vec!["/IM".to_string(), format!("{name}.exe"), "/F".to_string()];
-                    let _ = make_cmd("taskkill", &args, &paths.build, &env).output();
+                    let exe = format!("{name}.exe");
+                    procs::kill_scoped_image(&exe, &paths.root, &env);
                 }
-                "vite" => kill_port(&paths, &env, ":5279"),
+                "vite" => kill_port(&paths, &env, 5279),
                 _ => {}
             }
         }
@@ -2407,6 +2418,14 @@ mod tests {
         assert!(admin_cfg.contains(&format!("'system{sep}server'")), "{admin_cfg}");
         assert!(admin_cfg.contains(&format!("'member{sep}server'")), "{admin_cfg}");
         assert!(admin_cfg.contains(&format!("'notice{sep}server'")), "{admin_cfg}");
+        assert!(
+            admin_cfg.contains(&format!("'system{sep}server{sep}.air-admin-api'")),
+            "{admin_cfg}"
+        );
+        assert!(
+            admin_cfg.contains(&format!("'system{sep}server{sep}.dev-local'")),
+            "{admin_cfg}"
+        );
 
         let vite_cfg = fs::read_to_string(gen.join("vite.json")).unwrap();
         assert!(vite_cfg.contains("\"id\": \"member\""), "{vite_cfg}");

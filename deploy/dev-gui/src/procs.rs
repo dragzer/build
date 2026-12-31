@@ -93,7 +93,7 @@ fn matches(name: &str, p: &ProcInfo) -> bool {
 /// Extract distinct PIDs LISTENING on `port` from `netstat -ano` output.
 /// The local address column is matched on the exact port so `:5280` never
 /// matches `:52801`, and IPv4/IPv6 wildcard bindings both work.
-fn parse_listening_pids(text: &str, port: u16) -> Vec<u32> {
+pub(crate) fn parse_listening_pids(text: &str, port: u16) -> Vec<u32> {
     let port_str = port.to_string();
     let mut pids = Vec::new();
     for line in text.lines() {
@@ -243,6 +243,30 @@ pub(crate) fn air_exe(snap: &[ProcInfo]) -> Option<String> {
         }
     }
     None
+}
+
+/// Terminate processes whose image name matches `image` and whose command line
+/// contains `root`, so one workspace's dev tools never kill another workspace's
+/// air / admin-api / jobs-runner processes.
+pub(crate) fn kill_scoped_image(image: &str, root: &Path, env: &[(&str, String)]) -> bool {
+    let needle = root
+        .display()
+        .to_string()
+        .to_lowercase()
+        .replace('\'', "''");
+    let exe = image.replace('\'', "''");
+    let ps = format!(
+        "Get-CimInstance Win32_Process | Where-Object {{ ($_.Name -eq '{exe}') -and $_.CommandLine -and $_.CommandLine.ToLower().Contains('{needle}') }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}"
+    );
+    let args = vec![
+        "-NoProfile".into(),
+        "-NonInteractive".into(),
+        "-Command".into(),
+        ps,
+    ];
+    make_cmd("powershell.exe", &args, Path::new("."), env)
+        .output()
+        .is_ok()
 }
 
 /// Terminate the process tree associated with `name`, plus any `extra` PIDs
