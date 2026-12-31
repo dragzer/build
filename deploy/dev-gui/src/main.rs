@@ -2,7 +2,6 @@
 
 mod config;
 mod console;
-mod filesync;
 mod i18n;
 mod infra;
 mod orchestrate;
@@ -41,7 +40,6 @@ pub(crate) struct DevGuiApp {
     pub(crate) active_tab: Tab,
     pub(crate) plugin_checks: Vec<(String, bool)>,
     pub(crate) no_migrate: bool,
-    pub(crate) zero_copy: bool,
     pub(crate) warning: Option<String>,
     pub(crate) confirm_close: bool,
     pub(crate) allow_close: bool,
@@ -90,7 +88,6 @@ impl DevGuiApp {
             active_tab: Tab::ALL[0],
             plugin_checks,
             no_migrate: saved.no_migrate,
-            zero_copy: saved.zero_copy,
             warning: None,
             confirm_close: false,
             allow_close: false,
@@ -132,25 +129,16 @@ impl DevGuiApp {
         Selection {
             plugins: self.checked_plugins(),
             no_migrate: self.no_migrate,
-            zero_copy: self.zero_copy,
         }
     }
 
     /// Persist the checked configuration and view preferences after every toggle.
     pub(crate) fn save_config(&self) {
         let plugins = self.checked_plugins();
-        let changed = self.rt.set_sync_plugins(plugins.clone());
-        if changed && !matches!(self.rt.phase(), Phase::Starting | Phase::Stopping) {
-            orchestrate::restart_file_sync_async(
-                self.rt.clone(),
-                self.paths.clone(),
-                plugins.clone(),
-            );
-        }
+        self.rt.set_sync_plugins(plugins.clone());
         SavedConfig {
             plugins: Some(plugins),
             no_migrate: self.no_migrate,
-            zero_copy: self.zero_copy,
             auto_scroll: self.auto_scroll,
             auto_wrap: self.auto_wrap,
             lang_zh: self.lang == Lang::Zh,
@@ -227,7 +215,7 @@ fn start_startup_check(paths: Paths, rt: Runtime, checking: Arc<AtomicBool>) {
     });
 }
 
-/// Route a log message: global orchestration/infra and file-sync messages are
+/// Route a log message: global orchestration/infra/console messages are
 /// broadcast into every visible service tab (there is no console tab), while
 /// service output goes only to its own tab.
 fn route_log(logs: &mut [Vec<String>; 3], msg: LogMsg) {

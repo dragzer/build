@@ -78,14 +78,7 @@ fn matches(name: &str, p: &ProcInfo) -> bool {
             cmd.contains("jobs-runner.toml")
                 || (exe == "jobs-runner.exe" && cmd.contains(".air-jobs-runner"))
         }
-        "vite" => {
-            exe == "node.exe"
-                && cmd.contains("vite")
-                && (cmd.contains("\\system\\admin\\") || cmd.contains(".dev-staging"))
-        }
-        "file-sync" | "devsync" => {
-            (exe == "file-sync.exe" || exe == "devsync.exe") && cmd.contains("-staging")
-        }
+        "vite" => exe == "node.exe" && cmd.contains("vite") && cmd.contains("\\system\\admin\\"),
         _ => false,
     }
 }
@@ -205,9 +198,8 @@ fn service_pids_with_port(
     out
 }
 
-/// Infer the stack root (staging dir or `system` checkout) from a running
-/// air-built Go binary, so single-service restarts after a GUI restart reuse
-/// the same staging tree.
+/// Infer the stack root (`system` checkout) from a running air-built Go binary,
+/// so single-service restarts after a GUI restart reuse the same checkout.
 pub(crate) fn service_stack(snap: &[ProcInfo]) -> Option<PathBuf> {
     for p in snap {
         let lower = p.cmd.to_ascii_lowercase();
@@ -338,19 +330,19 @@ mod tests {
                 200,
                 100,
                 "air.exe",
-                "\"C:\\Users\\snail\\go\\bin\\air.exe\" -c C:\\build\\air\\win\\admin-api.toml",
+                "\"C:\\Users\\snail\\go\\bin\\air.exe\" -c C:\\repo\\build\\bin\\dev-gui\\state\\.gen\\0123456789abcdef\\air\\admin-api.toml",
             ),
             info(
                 201,
                 200,
                 "cmd.exe",
-                "cmd /c C:\\build\\.dev-staging\\member\\server\\.air-admin-api\\admin-api.exe -f .dev-local/admin-api.yaml",
+                "cmd /c C:\\repo\\system\\server\\.air-admin-api\\admin-api.exe -f .dev-local/admin-api.yaml",
             ),
             info(
                 202,
                 201,
                 "admin-api.exe",
-                "C:\\build\\.dev-staging\\member\\server\\.air-admin-api\\admin-api.exe -f .dev-local/admin-api.yaml",
+                "C:\\repo\\system\\server\\.air-admin-api\\admin-api.exe -f .dev-local/admin-api.yaml",
             ),
             info(300, 100, "cmd.exe", "cmd.exe /c pnpm dev"),
             info(301, 300, "node.exe", "node vite.js"),
@@ -359,7 +351,7 @@ mod tests {
         assert_eq!(pids, vec![200, 201, 202]);
         assert_eq!(
             service_stack(&snap),
-            Some(std::path::PathBuf::from("C:\\build\\.dev-staging\\member"))
+            Some(std::path::PathBuf::from("C:\\repo\\system"))
         );
         assert_eq!(
             air_exe(&snap),
@@ -388,32 +380,6 @@ Active Connections
         assert_eq!(service_port("jobs-runner"), Some(5890));
         assert_eq!(service_port("vite"), Some(5279));
         assert_eq!(service_port("file-sync"), None);
-    }
-
-    #[test]
-    fn associates_file_sync_and_legacy_devsync() {
-        assert!(matches(
-            "file-sync",
-            &info(
-                500,
-                100,
-                "file-sync.exe",
-                "file-sync.exe -root C:\\repo -staging C:\\repo\\build\\.dev-staging\\member"
-            )
-        ));
-        assert!(matches(
-            "file-sync",
-            &info(
-                501,
-                100,
-                "devsync.exe",
-                "devsync.exe -root C:\\repo -staging C:\\repo\\build\\.dev-staging\\member"
-            )
-        ));
-        assert!(!matches(
-            "file-sync",
-            &info(502, 100, "file-sync.exe", "file-sync.exe -help")
-        ));
     }
 
     #[test]

@@ -7,8 +7,6 @@ pub struct Paths {
     pub deploy: PathBuf,
     pub build: PathBuf,
     pub root: PathBuf,
-    /// Directory holding the `air/{win,mac}/*.toml` configs copied next to the exe.
-    pub config_dir: PathBuf,
 }
 
 impl Paths {
@@ -16,30 +14,28 @@ impl Paths {
     /// walking up from the exe until `deploy/dev-gui/build.sh` is found. Works
     /// from `build/bin/dev-gui.exe` or the cargo target.
     pub fn resolve() -> Self {
-        let (deploy, build, root, config_dir) = match (
+        match (
             env::var_os("DRAGZ_DEPLOY_DIR"),
             env::var_os("DRAGZ_BUILD_DIR"),
             env::var_os("DRAGZ_ROOT_DIR"),
         ) {
-            (Some(d), Some(b), Some(r)) => {
-                let (d, b, r) = (PathBuf::from(d), PathBuf::from(b), PathBuf::from(r));
-                let cfg = d.join("dev-gui").join("air");
-                (d, b, r, cfg)
-            }
+            (Some(d), Some(b), Some(r)) => Self {
+                deploy: PathBuf::from(d),
+                build: PathBuf::from(b),
+                root: PathBuf::from(r),
+            },
             _ => match env::current_exe().ok().and_then(|exe| {
                 let exe_dir = exe.parent()?.to_path_buf();
                 let build = find_build_dir(&exe_dir)?;
                 let deploy = build.join("deploy");
                 let root = build.parent()?.to_path_buf();
-                // Prefer configs copied alongside the exe in build/bin/dev-gui/air/.
-                let config_dir = if exe_dir == build.join("bin") {
-                    exe_dir.join("dev-gui").join("air")
-                } else {
-                    deploy.join("dev-gui").join("air")
-                };
-                Some((deploy, build, root, config_dir))
+                Some((deploy, build, root))
             }) {
-                Some(quad) => quad,
+                Some((deploy, build, root)) => Self {
+                    deploy,
+                    build,
+                    root,
+                },
                 None => {
                     let mut deploy = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
                     if deploy.file_name().and_then(|s| s.to_str()) == Some("dev-gui") {
@@ -47,32 +43,13 @@ impl Paths {
                     }
                     let build = deploy.parent().unwrap_or(&deploy).to_path_buf();
                     let root = build.parent().unwrap_or(&build).to_path_buf();
-                    let config_dir = deploy.join("dev-gui").join("air");
-                    (deploy, build, root, config_dir)
+                    Self {
+                        deploy,
+                        build,
+                        root,
+                    }
                 }
             },
-        };
-        Self {
-            deploy,
-            build,
-            root,
-            config_dir,
-        }
-    }
-
-    /// Platform-specific air config (`air/win/<name>` on Windows, `air/mac/<name>`
-    /// on macOS), preferring the copy next to the exe with a deploy fallback.
-    pub fn air_config(&self, name: &str) -> PathBuf {
-        let platform = if cfg!(windows) { "win" } else { "mac" };
-        let local = self.config_dir.join(platform).join(name);
-        if local.is_file() {
-            local
-        } else {
-            self.deploy
-                .join("dev-gui")
-                .join("air")
-                .join(platform)
-                .join(name)
         }
     }
 }
@@ -117,10 +94,8 @@ pub fn discover_plugins(root: &Path) -> Vec<String> {
 
 const APP_CONFIG_NAME: &str = "app.conf";
 const LEGACY_CONFIG_NAME: &str = ".dev-gui.conf";
-const LEGACY_STAGING_MAP_NAME: &str = "staging-map.conf";
-const STAGING_MAP_COMMENT: &str = "# staging dir (16-hex FNV-1a) -> plugin list";
 
-/// Unified dev-gui config (UI prefs + staging hash map), stored in the
+/// Unified dev-gui config (plugin selection + UI prefs), stored in the
 /// runtime directory (`build/bin/dev-gui/app.conf`, gitignored).
 pub fn app_config_file(paths: &Paths) -> PathBuf {
     paths
@@ -139,15 +114,6 @@ fn legacy_config_file(paths: &Paths) -> PathBuf {
         .join(LEGACY_CONFIG_NAME)
 }
 
-/// Previous staging map location, merged into `app.conf` on first load/save.
-fn legacy_staging_map_file(paths: &Paths) -> PathBuf {
-    paths
-        .build
-        .join("bin")
-        .join("dev-gui")
-        .join(LEGACY_STAGING_MAP_NAME)
-}
-
 fn parse_pair(line: &str) -> Option<(&str, &str)> {
     let line = line.trim();
     if line.is_empty() || line.starts_with('#') {
@@ -157,8 +123,8 @@ fn parse_pair(line: &str) -> Option<(&str, &str)> {
     Some((key.trim(), val.trim()))
 }
 
-/// Lines of `app.conf`, falling back to legacy `.dev-gui.conf` and
-/// `staging-map.conf` on first run after the merge/rename.
+/// Lines of `app.conf`, falling back to legacy `.dev-gui.conf` on first run
+/// after the rename.
 fn config_lines(paths: &Paths) -> Vec<String> {
     let file = app_config_file(paths);
     if let Ok(text) = fs::read_to_string(&file) {
@@ -167,13 +133,14 @@ fn config_lines(paths: &Paths) -> Vec<String> {
             .map(|l| l.trim_end_matches('\r').to_string())
             .collect();
     }
-    let mut lines = Vec::new();
-    for legacy in [legacy_config_file(paths), legacy_staging_map_file(paths)] {
-        if let Ok(text) = fs::read_to_string(&legacy) {
-            lines.extend(text.lines().map(|l| l.trim_end_matches('\r').to_string()));
-        }
-    }
-    lines
+    let legacy = legacy_config_file(paths);
+    fs::read_to_string(&legacy)
+        .map(|text| {
+            text.lines()
+                .map(|l| l.trim_end_matches('\r').to_string())
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn write_config_lines(paths: &Paths, lines: &[String]) {
@@ -187,11 +154,10 @@ fn write_config_lines(paths: &Paths, lines: &[String]) {
     }
     let _ = fs::write(file, text);
     let _ = fs::remove_file(legacy_config_file(paths));
-    let _ = fs::remove_file(legacy_staging_map_file(paths));
 }
 
 /// Update `key=value` entries in `app.conf`, preserving other lines (comments,
-/// staging map mappings, etc.). `None` removes the key.
+/// legacy entries, etc.). `None` removes the key.
 pub fn update_app_config(paths: &Paths, updates: &[(&str, Option<&str>)]) {
     let mut seen = vec![false; updates.len()];
     let mut lines: Vec<String> = Vec::new();
@@ -219,71 +185,13 @@ pub fn update_app_config(paths: &Paths, updates: &[(&str, Option<&str>)]) {
     write_config_lines(paths, &lines);
 }
 
-/// True for `<16-hex>=<plugins>` staging map keys stored in `app.conf`.
-pub fn is_staging_map_key(key: &str) -> bool {
-    key.len() == 16 && key.bytes().all(|b| b.is_ascii_hexdigit())
-}
-
-/// All `<hash>=<plugin list>` entries from `app.conf` (merging legacy
-/// `staging-map.conf` on first run), deduplicated and sorted by hash.
-pub fn staging_map_entries(paths: &Paths) -> Vec<(String, String)> {
-    let mut entries: Vec<(String, String)> = Vec::new();
-    for line in config_lines(paths) {
-        if let Some((key, val)) = parse_pair(&line) {
-            if is_staging_map_key(key) {
-                let key = key.to_ascii_lowercase();
-                if !entries.iter().any(|(ek, _)| *ek == key) {
-                    entries.push((key, val.to_string()));
-                }
-            }
-        }
-    }
-    entries.sort_by(|a, b| a.0.cmp(&b.0));
-    entries
-}
-
-/// Replace staging map entries in `app.conf` while preserving UI prefs.
-pub fn replace_staging_map(paths: &Paths, entries: &[(String, String)]) {
-    let mut lines: Vec<String> = config_lines(paths)
-        .into_iter()
-        .filter(|line| {
-            line.trim() != STAGING_MAP_COMMENT
-                && parse_pair(line).map_or(true, |(key, _)| !is_staging_map_key(key))
-        })
-        .collect();
-    if !entries.is_empty() {
-        lines.push(STAGING_MAP_COMMENT.to_string());
-        for (key, val) in entries {
-            lines.push(format!("{key}={val}"));
-        }
-    }
-    write_config_lines(paths, &lines);
-}
-
-/// Last deploy mode used by the running services (`zero-copy` | `staging` |
-/// `raw`). Read back on GUI start so single-service restarts reuse the same
-/// generated air configs and Vite plugin env after a GUI restart.
-pub fn last_deploy_mode(paths: &Paths) -> Option<String> {
-    config_lines(paths).into_iter().find_map(|line| {
-        let (key, val) = parse_pair(&line)?;
-        (key == "last_deploy_mode").then(|| val.to_string())
-    })
-}
-
-pub fn set_last_deploy_mode(paths: &Paths, mode: Option<&str>) {
-    update_app_config(paths, &[("last_deploy_mode", mode)]);
-}
-
-/// Persisted dev-gui selections, stored in `app.conf` alongside the staging
-/// map and rewritten whenever a checked option changes in the UI.
+/// Persisted dev-gui selections, stored in `app.conf` and rewritten whenever a
+/// checked option changes in the UI.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SavedConfig {
     /// `None` means "no saved file yet" -> check every discovered plugin.
     pub plugins: Option<Vec<String>>,
     pub no_migrate: bool,
-    /// Zero-copy dev mode (default): air/Vite read the source checkouts
-    /// directly; false falls back to the staged copy under `.dev-staging`.
-    pub zero_copy: bool,
     pub auto_scroll: bool,
     pub auto_wrap: bool,
     pub lang_zh: bool,
@@ -295,7 +203,6 @@ impl Default for SavedConfig {
         Self {
             plugins: None,
             no_migrate: false,
-            zero_copy: true,
             auto_scroll: true,
             auto_wrap: true,
             lang_zh: true,
@@ -322,7 +229,6 @@ impl SavedConfig {
                     );
                 }
                 "no_migrate" => cfg.no_migrate = parse_bool(val, cfg.no_migrate),
-                "zero_copy" => cfg.zero_copy = parse_bool(val, cfg.zero_copy),
                 "auto_scroll" => cfg.auto_scroll = parse_bool(val, cfg.auto_scroll),
                 "auto_wrap" => cfg.auto_wrap = parse_bool(val, cfg.auto_wrap),
                 "lang" => cfg.lang_zh = val != "en",
@@ -345,7 +251,6 @@ impl SavedConfig {
             paths,
             &[
                 ("no_migrate", Some(&self.no_migrate.to_string())),
-                ("zero_copy", Some(&self.zero_copy.to_string())),
                 ("auto_scroll", Some(&self.auto_scroll.to_string())),
                 ("auto_wrap", Some(&self.auto_wrap.to_string())),
                 ("lang", Some(lang)),
@@ -405,7 +310,6 @@ mod tests {
             deploy: dir.join("deploy"),
             build: dir.join("build"),
             root: dir.clone(),
-            config_dir: dir.join("air"),
         };
         let _ = fs::remove_dir_all(&dir);
         paths
@@ -441,7 +345,6 @@ mod tests {
         assert!(cfg.lang_zh);
         assert!(cfg.theme_dark);
         assert!(!cfg.no_migrate);
-        assert!(cfg.zero_copy);
         assert_eq!(cfg.plugins, None);
         let _ = fs::remove_dir_all(&paths.root);
     }
@@ -452,7 +355,6 @@ mod tests {
         let cfg = SavedConfig {
             plugins: Some(vec!["member".into(), "social".into()]),
             no_migrate: true,
-            zero_copy: false,
             auto_scroll: false,
             auto_wrap: false,
             lang_zh: false,
@@ -474,57 +376,36 @@ mod tests {
         let paths = test_paths("location");
         assert!(app_config_file(&paths).ends_with("bin/dev-gui/app.conf"));
         let legacy = legacy_config_file(&paths);
-        let legacy_map = legacy_staging_map_file(&paths);
         fs::create_dir_all(legacy.parent().unwrap()).unwrap();
         fs::write(&legacy, "auto_scroll=false\nplugins=member\n").unwrap();
-        fs::write(&legacy_map, "763fc8734c5e8f10=system,member\n").unwrap();
         let cfg = SavedConfig::load(&paths);
         assert!(!cfg.auto_scroll);
         assert_eq!(cfg.plugins, Some(vec!["member".into()]));
-        assert_eq!(
-            staging_map_entries(&paths),
-            vec![("763fc8734c5e8f10".into(), "system,member".into())]
-        );
         cfg.save(&paths);
         assert!(app_config_file(&paths).is_file());
         assert!(!legacy.exists());
-        assert!(!legacy_map.exists());
         let text = fs::read_to_string(app_config_file(&paths)).unwrap();
         assert!(text.contains("auto_scroll=false"));
-        assert!(text.contains("763fc8734c5e8f10=system,member"));
         let _ = fs::remove_dir_all(&paths.root);
     }
 
     #[test]
     fn app_config_updates_preserve_other_entries() {
         let paths = test_paths("merge");
-        replace_staging_map(
-            &paths,
-            &[("763fc8734c5e8f10".into(), "system,member".into())],
-        );
+        let file = app_config_file(&paths);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, "# keep this comment\nlegacy_key=value\n").unwrap();
         let cfg = SavedConfig {
             plugins: Some(vec!["system".into(), "member".into()]),
             ..Default::default()
         };
         cfg.save(&paths);
-        replace_staging_map(
-            &paths,
-            &[
-                ("1111111111111111".into(), "system".into()),
-                ("763fc8734c5e8f10".into(), "system,member".into()),
-            ],
-        );
+        cfg.save(&paths);
         assert_eq!(SavedConfig::load(&paths), cfg);
-        assert_eq!(
-            staging_map_entries(&paths),
-            vec![
-                ("1111111111111111".into(), "system".into()),
-                ("763fc8734c5e8f10".into(), "system,member".into()),
-            ]
-        );
-        let text = fs::read_to_string(app_config_file(&paths)).unwrap();
+        let text = fs::read_to_string(&file).unwrap();
         assert_eq!(text.matches("plugins=system,member").count(), 1);
-        assert_eq!(text.matches(STAGING_MAP_COMMENT).count(), 1);
+        assert!(text.contains("# keep this comment"), "{text}");
+        assert!(text.contains("legacy_key=value"), "{text}");
         let _ = fs::remove_dir_all(&paths.root);
     }
 }
