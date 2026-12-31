@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/dragzer/build/internal/clikit"
 	"github.com/dragzer/build/internal/pluginpkg"
 )
 
@@ -39,8 +40,6 @@ func main() {
 		err = cmdAssemble(args)
 	case "devbuild":
 		err = cmdDevBuild(args)
-	case "local":
-		err = cmdLocal(args)
 	case "validate":
 		err = cmdValidate(args)
 	case "pack":
@@ -66,11 +65,6 @@ func main() {
 		usage()
 		return
 	default:
-		// Bare dev verbs resolve to the local mode.
-		if DevVerbs[cmd] {
-			err = cmdLocal(append([]string{cmd}, args...))
-			break
-		}
 		fmt.Fprintf(os.Stderr, "dzb: unknown command %q\n", cmd)
 		usage()
 		os.Exit(2)
@@ -88,7 +82,6 @@ commands:
   staging        create a clean staging tree from a system checkout
   assemble       assemble plugin sources into a system/staging tree
   devbuild       refresh devgen output and run go build with the overlay
-  local          run the local dev stack (postgres/redis + air/Vite); bare "dzb local" opens the panel
   validate       pre-check an independent plugin repository
   pack           build a delivery zip from a plugin repository (or host tree)
   new-plugin     scaffold a new independent plugin repository
@@ -97,33 +90,18 @@ commands:
   settle         normalise go.mod/go.sum/pnpm-lock.yaml of an assembled workspace
   gen-openapi    generate/compare per-edition OpenAPI golden files
   version        print the CLI contract version
+
+local development moved to the dev CLI (built from cmd/dev): up/down/
+status/logs/pg/redis and the interactive panel live there.
 `)
 }
 
-func newFlagSet(name string) *flag.FlagSet {
-	fs := flag.NewFlagSet(name, flag.ContinueOnError)
-	fs.SetOutput(os.Stderr)
-	return fs
-}
+func newFlagSet(name string) *flag.FlagSet { return clikit.NewFlagSet(name) }
 
-type multiFlag []string
-
-func (m *multiFlag) String() string { return strings.Join(*m, ",") }
-func (m *multiFlag) Set(v string) error {
-	*m = append(*m, v)
-	return nil
-}
+type multiFlag = clikit.MultiFlag
 
 func parseKeyValues(items []string) (map[string]string, error) {
-	out := map[string]string{}
-	for _, item := range items {
-		k, v, ok := strings.Cut(item, "=")
-		if !ok || strings.TrimSpace(k) == "" || strings.TrimSpace(v) == "" {
-			return nil, fmt.Errorf("invalid key=value %q", item)
-		}
-		out[strings.TrimSpace(k)] = strings.TrimSpace(v)
-	}
-	return out, nil
+	return clikit.ParseKeyValues(items)
 }
 
 func resolveHost(workspace string) (pluginpkg.HostPaths, error) {

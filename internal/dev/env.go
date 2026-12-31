@@ -1,4 +1,4 @@
-// Package dev implements the `dzb local` development stack: Docker-backed
+// Package dev implements the `dev` development stack: Docker-backed
 // postgres/redis (on Windows against the WSL docker engine through the
 // loopback socat relay), host migrations, rendered host configs, zero-copy
 // devgen and air/Vite process supervision on the current host.

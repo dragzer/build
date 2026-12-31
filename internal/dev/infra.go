@@ -62,7 +62,7 @@ func (in *Infra) composeArgs(args ...string) []string {
 
 // wslDaemonRelayAddr is the TCP endpoint of the user-level socat relay inside
 // WSL (systemd user unit docker-tcp-relay.service) that forwards to the WSL
-// docker engine's unix socket. Windows-native `dzb local` runs postgres/redis
+// docker engine's unix socket. Windows-native `dev` runs postgres/redis
 // against that daemon through it, while air/vite run natively on Windows.
 const wslDaemonRelayAddr = "tcp://127.0.0.1:2375"
 

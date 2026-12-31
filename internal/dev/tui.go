@@ -11,7 +11,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
-// RunTUIOrStatus is the `dzb local` bare entry: TUI on a terminal, plain
+// RunTUIOrStatus is the `dev` bare entry: TUI on a terminal, plain
 // status otherwise.
 func RunTUIOrStatus(out io.Writer) error {
 	stack, err := NewStack(nil, false, out)
@@ -203,7 +203,7 @@ var (
 
 func (m tuiModel) View() string {
 	var b strings.Builder
-	b.WriteString(titleStyle.Render("dzb local"))
+	b.WriteString(titleStyle.Render("dev"))
 	plugins := strings.Join(m.status.Plugins, ",")
 	if plugins == "" {
 		plugins = strings.Join(m.Plugins(), ",")

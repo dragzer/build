@@ -399,7 +399,7 @@ func (s *Stack) StartService(target string, env DeployEnv) error {
 		}
 		cfg := filepath.Join(s.Paths.GenDir(s.Plugins), "air", target+".toml")
 		if !fileExists(cfg) {
-			return fmt.Errorf("generated air config %s missing; run `dzb up` first", cfg)
+			return fmt.Errorf("generated air config %s missing; run `dev up` first", cfg)
 		}
 		pid, err := SpawnDetached(air, []string{"-c", cfg}, s.Paths.SystemServerDir(), nil, s.logFile(target))
 		if err != nil {
@@ -464,7 +464,7 @@ type UpOptions struct {
 	NoMigrate bool
 }
 
-// Up implements `dzb local up [targets...]`.
+// Up implements `dev up [targets...]`.
 //
 // Target semantics:
 //   - (empty)        all services (admin-api, jobs-runner, admin-web); infra is
@@ -595,7 +595,7 @@ type DownOptions struct {
 	Targets []string // empty = all services (infra stays up)
 }
 
-// Down implements `dzb local down [targets...]`.
+// Down implements `dev down [targets...]`.
 //
 //   - (empty)   stop admin-api / jobs-runner / admin-web; infra stays up
 //   - all       stop services + postgres/redis (volumes kept)
@@ -643,7 +643,7 @@ func (s *Stack) Down(opts DownOptions) error {
 	return nil
 }
 
-// Status is the JSON contract of `dzb local status [--json]`.
+// Status is the JSON contract of `dev status [--json]`.
 type Status struct {
 	Mode     string      `json:"mode"`
 	Backend  string      `json:"backend"`
