@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -230,6 +230,10 @@ pub struct Runtime {
     logs_dir: PathBuf,
     tx: Sender<LogMsg>,
     monitor: Arc<AtomicBool>,
+    /// Wake counter + condvar for the PID monitor: start/stop/refresh actions
+    /// bump it so the next process snapshot runs immediately instead of
+    /// waiting for the slow idle poll.
+    pid_wake: Arc<(Mutex<u64>, Condvar)>,
 }
 
 impl Runtime {
@@ -253,6 +257,7 @@ impl Runtime {
             logs_dir: paths.build.join("bin").join("dev-gui").join("logs"),
             tx,
             monitor: Arc::new(AtomicBool::new(monitor)),
+            pid_wake: Arc::new((Mutex::new(0), Condvar::new())),
         };
         if monitor {
             // Link to services left running by an earlier GUI so single-service
@@ -280,6 +285,27 @@ impl Runtime {
 
     pub fn set_phase(&self, phase: Phase) {
         *self.phase.lock().unwrap_or_else(|e| e.into_inner()) = phase;
+    }
+
+    /// Ask the PID monitor to take a fresh snapshot now (after start/stop/
+    /// refresh) instead of waiting for its idle poll interval.
+    pub(crate) fn request_pid_refresh(&self) {
+        let (lock, cv) = &*self.pid_wake;
+        let mut version = lock.lock().unwrap_or_else(|e| e.into_inner());
+        *version = version.wrapping_add(1);
+        cv.notify_all();
+    }
+
+    fn pid_wake_version(&self) -> u64 {
+        *self.pid_wake.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn wait_pid_wake(&self, seen: u64, timeout: Duration) {
+        let (lock, cv) = &*self.pid_wake;
+        let guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+        if *guard == seen {
+            let _ = cv.wait_timeout_while(guard, timeout, |v| *v == seen);
+        }
     }
 
     /// Mark a single service as starting/stopping so its button shares the
@@ -1423,6 +1449,7 @@ fn restart_zero_copy_backend(rt: &Runtime, paths: &Paths) {
             log_service(rt, name, format!("xx restart {name} failed: {e}"));
         }
     }
+    rt.request_pid_refresh();
 }
 
 /// Source trees mirrored into staging: every selected external plugin repo.
@@ -1770,6 +1797,7 @@ pub fn start_async(rt: Runtime, paths: Paths, sel: Selection) {
             rt.refresh_ready(pg, redis);
             rt.set_phase(Phase::Running);
         }
+        rt.request_pid_refresh();
     });
 }
 
@@ -1784,6 +1812,7 @@ pub fn stop_async(rt: Runtime, paths: Paths) {
         }
         rt.refresh_ready(pg, redis);
         rt.set_phase(Phase::Idle);
+        rt.request_pid_refresh();
     });
 }
 
@@ -1940,6 +1969,7 @@ pub fn start_service_async(rt: Runtime, paths: Paths, name: &'static str) {
         if let Err(e) = start_single_service(&rt, &paths, name) {
             log_service(&rt, name, format!("xx start {name} failed: {e}"));
         }
+        rt.request_pid_refresh();
     });
 }
 
@@ -1969,6 +1999,7 @@ pub fn restart_file_sync_async(rt: Runtime, paths: Paths, plugins: Vec<String>) 
                 format!("xx restart file-sync failed: {e}"),
             );
         }
+        rt.request_pid_refresh();
     });
 }
 
@@ -1995,6 +2026,7 @@ pub fn stop_service_async(rt: Runtime, paths: Paths, name: &'static str) {
             }
         }
         log_service(&rt, name, format!("==> {name} stopped"));
+        rt.request_pid_refresh();
     });
 }
 
@@ -2003,22 +2035,31 @@ fn port_open(port: u16) -> bool {
     TcpStream::connect_timeout(&addr, Duration::from_millis(1500)).is_ok()
 }
 
+/// IDLE poll interval for the process-tree snapshot: each snapshot spawns a
+/// PowerShell Win32_Process query, so idle polling is kept slow while actions
+/// wake it immediately through `Runtime::request_pid_refresh`.
+const PID_MONITOR_INTERVAL: Duration = Duration::from_secs(8);
+
 /// Keep the readiness lamps in sync with the actual listening ports.
-/// Runs separately from the slower process-tree snapshot so the start/stop
-/// icons flip within ~200ms of a service coming up or going down.
+/// Probes run faster while the stack is active and slower while idle; the
+/// start/stop icons still flip quickly because start/stop wake the PID monitor.
 fn start_monitor(rt: &Runtime, pg_port: u16, redis_port: u16) {
+    let ready_rt = rt.clone();
     let ready = rt.ready.clone();
     let monitor = rt.monitor.clone();
     thread::spawn(move || {
         while monitor.load(Ordering::Relaxed) {
-            *ready.lock().unwrap_or_else(|e| e.into_inner()) = [
+            let next = [
                 port_open(pg_port),
                 port_open(redis_port),
                 port_open(5280),
                 port_open(5890),
                 port_open(5279),
             ];
-            for _ in 0..2 {
+            let busy = ready_rt.phase().is_active() || next.iter().any(|v| *v);
+            *ready.lock().unwrap_or_else(|e| e.into_inner()) = next;
+            let steps = if busy { 2 } else { 8 };
+            for _ in 0..steps {
                 if !monitor.load(Ordering::Relaxed) {
                     break;
                 }
@@ -2027,20 +2068,18 @@ fn start_monitor(rt: &Runtime, pg_port: u16, redis_port: u16) {
         }
     });
 
-    // Refresh associated OS PIDs every ~2s so a restarted GUI immediately sees
-    // services started by earlier runs or spawned indirectly (air -> go binary,
-    // pnpm -> node vite).
+    // Refresh associated OS PIDs every ~8s while idle, and immediately after
+    // any start/stop/refresh action wakes the condvar.
     let pid_rt = rt.clone();
     let pid_monitor = rt.monitor.clone();
     thread::spawn(move || {
         while pid_monitor.load(Ordering::Relaxed) {
+            let seen = pid_rt.pid_wake_version();
             refresh_pids(&pid_rt);
-            for _ in 0..20 {
-                if !pid_monitor.load(Ordering::Relaxed) {
-                    break;
-                }
-                thread::sleep(Duration::from_millis(100));
+            if !pid_monitor.load(Ordering::Relaxed) {
+                break;
             }
+            pid_rt.wait_pid_wake(seen, PID_MONITOR_INTERVAL);
         }
     });
 }

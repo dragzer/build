@@ -163,13 +163,18 @@ impl DevGuiApp {
 impl eframe::App for DevGuiApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.drain_logs();
+        let phase = self.rt.phase();
         if self.startup_checking() {
             ctx.request_repaint();
         } else {
-            ctx.request_repaint_after(Duration::from_millis(150));
+            // Repaint fast while services are starting/running so logs and
+            // lamps stay live; idle GUI only needs the once-a-second tick for
+            // the uptime label and external state changes.
+            let busy = phase.is_active() || !self.rt.all_stopped();
+            let delay = if busy { 150 } else { 750 };
+            ctx.request_repaint_after(Duration::from_millis(delay));
         }
 
-        let phase = self.rt.phase();
         match phase {
             Phase::Running => {
                 if self.started_at.is_none() {
