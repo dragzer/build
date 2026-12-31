@@ -13,7 +13,7 @@ import (
 
 // RunTUIOrStatus is the `dzb local` bare entry: TUI on a terminal, plain
 // status otherwise.
-func RunTUIOrStatus(mode string, out io.Writer) error {
+func RunTUIOrStatus(out io.Writer) error {
 	stack, err := NewStack(nil, false, out)
 	if err != nil {
 		return err
@@ -22,7 +22,7 @@ func RunTUIOrStatus(mode string, out io.Writer) error {
 		stack.PrintStatus(stack.Status())
 		return nil
 	}
-	_, tuiErr := tea.NewProgram(newTUI(stack, mode), tea.WithAltScreen()).Run()
+	_, tuiErr := tea.NewProgram(newTUI(stack), tea.WithAltScreen()).Run()
 	return tuiErr
 }
 
@@ -51,7 +51,6 @@ type actionMsg struct {
 
 type tuiModel struct {
 	stack    *Stack
-	mode     string
 	rows     []tuiRow
 	selected int
 	status   Status
@@ -62,7 +61,7 @@ type tuiModel struct {
 	height   int
 }
 
-func newTUI(stack *Stack, mode string) tuiModel {
+func newTUI(stack *Stack) tuiModel {
 	env := LoadEnv(stack.Paths.Deploy + string(os.PathSeparator) + ".env")
 	rows := []tuiRow{
 		{kind: "infra", name: "postgres", display: "postgres", port: env.PGPort()},
@@ -71,7 +70,7 @@ func newTUI(stack *Stack, mode string) tuiModel {
 	for _, svc := range ServiceTargets {
 		rows = append(rows, tuiRow{kind: "svc", name: svc, display: svc, port: ServicePort(svc, env)})
 	}
-	return tuiModel{stack: stack, mode: mode, rows: rows}
+	return tuiModel{stack: stack, rows: rows}
 }
 
 func (m tuiModel) Init() tea.Cmd {
@@ -204,7 +203,7 @@ var (
 
 func (m tuiModel) View() string {
 	var b strings.Builder
-	b.WriteString(titleStyle.Render("dzb " + m.mode))
+	b.WriteString(titleStyle.Render("dzb local"))
 	plugins := strings.Join(m.status.Plugins, ",")
 	if plugins == "" {
 		plugins = strings.Join(m.Plugins(), ",")

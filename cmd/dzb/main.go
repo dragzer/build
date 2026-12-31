@@ -44,7 +44,7 @@ func main() {
 	case "devbuild":
 		err = cmdDevBuild(args)
 	case "local":
-		err = cmdLocal("local", args)
+		err = cmdLocal(args)
 	case "validate":
 		err = cmdValidate(args)
 	case "pack":
@@ -76,7 +76,7 @@ func main() {
 	default:
 		// Bare dev verbs resolve to the local mode.
 		if DevVerbs[cmd] {
-			err = cmdLocal("local", append([]string{cmd}, args...))
+			err = cmdLocal(append([]string{cmd}, args...))
 			break
 		}
 		fmt.Fprintf(os.Stderr, "dzb: unknown command %q\n", cmd)
@@ -710,7 +710,3 @@ func cmdGenOpenAPI(args []string) error {
 	fmt.Printf("gen-openapi: wrote %s\n", target)
 	return nil
 }
-
-// Ensure the JSON helpers stay referenced if future subcommands need them.
-var _ = json.Marshal
-var _ = sort.Strings

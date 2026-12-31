@@ -20,7 +20,7 @@ var DevVerbs = map[string]bool{
 
 // cmdLocal implements `dzb local <verb> [args]`. When no verb is given and
 // stdout is a terminal, the TUI runs.
-func cmdLocal(mode string, args []string) error {
+func cmdLocal(args []string) error {
 	verb := ""
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		verb = args[0]
@@ -28,35 +28,35 @@ func cmdLocal(mode string, args []string) error {
 	}
 	switch verb {
 	case "":
-		return dev.RunTUIOrStatus(mode, os.Stdout)
+		return dev.RunTUIOrStatus(os.Stdout)
 	case "up":
-		return devRunUp(mode, args)
+		return devRunUp(args)
 	case "down":
-		return devRunDown(mode, args)
+		return devRunDown(args)
 	case "restart":
-		return devRunRestart(mode, args)
+		return devRunRestart(args)
 	case "status":
-		return devRunStatus(mode, args)
+		return devRunStatus(args)
 	case "logs":
-		return devRunLogs(mode, args)
+		return devRunLogs(args)
 	case "open":
-		return devRunOpen(mode, args)
+		return devRunOpen()
 	case "config":
-		return devRunConfig(mode, args)
+		return devRunConfig(args)
 	case "pg":
-		return devRunPg(mode, args)
+		return devRunPg(args)
 	case "redis":
-		return devRunRedis(mode, args)
+		return devRunRedis(args)
 	case "help", "-h", "--help":
-		devUsage(mode)
+		devUsage()
 		return nil
 	default:
-		return fmt.Errorf("unknown %s command %q (try `dzb %s help`)", mode, verb, mode)
+		return fmt.Errorf("unknown local command %q (try `dzb local help`)", verb)
 	}
 }
 
-func devUsage(mode string) {
-	fmt.Fprintf(os.Stderr, `usage: dzb %s <command> [flags]
+func devUsage() {
+	fmt.Fprintf(os.Stderr, `usage: dzb local <command> [flags]
 
 commands:
   (none)              interactive panel when stdout is a terminal
@@ -75,14 +75,14 @@ commands:
                       flags: --out FILE  --yes
   redis install|init|start|restart|stop|status|backup|import|reset
                       flags: --out FILE  --yes
-`, mode)
+`)
 }
 
-func newStack(mode string, plugins []string, noMigrate bool) (*dev.Stack, error) {
+func newStack(plugins []string, noMigrate bool) (*dev.Stack, error) {
 	return dev.NewStack(plugins, noMigrate, os.Stdout)
 }
 
-func devRunUp(mode string, args []string) error {
+func devRunUp(args []string) error {
 	fs := newFlagSet("up")
 	plugins := multiFlag{}
 	fs.Var(&plugins, "plugin", "plugin id to include (repeatable)")
@@ -91,7 +91,7 @@ func devRunUp(mode string, args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	stack, err := newStack(mode, plugins, *noMigrate)
+	stack, err := newStack(plugins, *noMigrate)
 	if err != nil {
 		return err
 	}
@@ -104,16 +104,16 @@ func devRunUp(mode string, args []string) error {
 	return nil
 }
 
-func devRunDown(mode string, args []string) error {
-	stack, err := newStack(mode, nil, false)
+func devRunDown(args []string) error {
+	stack, err := newStack(nil, false)
 	if err != nil {
 		return err
 	}
 	return stack.Down(dev.DownOptions{Targets: args})
 }
 
-func devRunRestart(mode string, args []string) error {
-	stack, err := newStack(mode, nil, false)
+func devRunRestart(args []string) error {
+	stack, err := newStack(nil, false)
 	if err != nil {
 		return err
 	}
@@ -134,14 +134,14 @@ func normalizeTargetArgs(args []string) []string {
 	return out
 }
 
-func devRunStatus(mode string, args []string) error {
+func devRunStatus(args []string) error {
 	var jsonOut bool
 	fs := newFlagSet("status")
 	fs.BoolVar(&jsonOut, "json", false, "print JSON")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	stack, err := newStack(mode, nil, false)
+	stack, err := newStack(nil, false)
 	if err != nil {
 		return err
 	}
@@ -155,8 +155,8 @@ func devRunStatus(mode string, args []string) error {
 	return nil
 }
 
-func devRunLogs(mode string, args []string) error {
-	follow := fs_bool(args, "-f", "--follow")
+func devRunLogs(args []string) error {
+	follow := fsBoolFlag(args, "-f") || fsBoolFlag(args, "--follow")
 	tail := intArg(args, "--tail", 50)
 	var targets []string
 	for _, a := range args {
@@ -164,14 +164,13 @@ func devRunLogs(mode string, args []string) error {
 			targets = append(targets, a)
 		}
 	}
-	stack, err := newStack(mode, nil, false)
+	stack, err := newStack(nil, false)
 	if err != nil {
 		return err
 	}
 	if len(targets) == 0 {
 		targets = append(targets, "admin-api", "jobs-runner", "admin-web")
 	}
-	env := dev.LoadEnv(stack.Paths.Deploy + string(os.PathSeparator) + ".env")
 	for _, target := range targets {
 		switch target {
 		case "postgres":
@@ -187,19 +186,7 @@ func devRunLogs(mode string, args []string) error {
 			}
 		}
 	}
-	_ = env
 	return nil
-}
-
-func fs_bool(args []string, names ...string) bool {
-	for _, a := range args {
-		for _, n := range names {
-			if a == n {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 func intArg(args []string, name string, fallback int) int {
@@ -214,22 +201,22 @@ func intArg(args []string, name string, fallback int) int {
 	return fallback
 }
 
-func devRunOpen(mode string, args []string) error {
-	stack, err := newStack(mode, nil, false)
+func devRunOpen() error {
+	stack, err := newStack(nil, false)
 	if err != nil {
 		return err
 	}
 	return stack.Open()
 }
 
-func devRunConfig(mode string, args []string) error {
+func devRunConfig(args []string) error {
 	var jsonOut bool
 	fs := newFlagSet("config")
 	fs.BoolVar(&jsonOut, "json", false, "print JSON")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	stack, err := newStack(mode, nil, false)
+	stack, err := newStack(nil, false)
 	if err != nil {
 		return err
 	}
@@ -250,9 +237,9 @@ func devRunConfig(mode string, args []string) error {
 }
 
 // devRunPg implements `dzb local pg <op>`.
-func devRunPg(mode string, args []string) error {
+func devRunPg(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: dzb " + mode + " pg install|init|start|stop|status|migrate|backup|import|reset [--out FILE] [--yes]")
+		return errors.New("usage: dzb local pg install|init|start|stop|status|migrate|backup|import|reset [--out FILE] [--yes]")
 	}
 	op, opArgs := args[0], args[1:]
 	var out string
@@ -263,7 +250,7 @@ func devRunPg(mode string, args []string) error {
 	if err := fs.Parse(opArgs); err != nil {
 		return err
 	}
-	stack, err := newStack(mode, nil, false)
+	stack, err := newStack(nil, false)
 	if err != nil {
 		return err
 	}
@@ -339,9 +326,9 @@ func devRunPg(mode string, args []string) error {
 }
 
 // devRunRedis implements `dzb local redis <op>`.
-func devRunRedis(mode string, args []string) error {
+func devRunRedis(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: dzb " + mode + " redis install|init|start|stop|status|backup|import|reset [--out FILE] [--yes]")
+		return errors.New("usage: dzb local redis install|init|start|stop|status|backup|import|reset [--out FILE] [--yes]")
 	}
 	op, opArgs := args[0], args[1:]
 	var out string
@@ -352,7 +339,7 @@ func devRunRedis(mode string, args []string) error {
 	if err := fs.Parse(opArgs); err != nil {
 		return err
 	}
-	stack, err := newStack(mode, nil, false)
+	stack, err := newStack(nil, false)
 	if err != nil {
 		return err
 	}
@@ -440,5 +427,3 @@ func devFollowAll(stack *dev.Stack, w io.Writer) error {
 	}
 	return dev.TailAll(paths, w)
 }
-
-var _ = io.Discard
