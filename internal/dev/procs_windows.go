@@ -10,10 +10,16 @@ import (
 	"syscall"
 )
 
-const createNoWindow = 0x0800_0000
+const createNewConsole = 0x0000_0010
 
+// spawnAttr gives detached services their own hidden console. A plain
+// CREATE_NO_WINDOW child runs console-less, and every cmd.exe air spawns
+// (the build command) must then auto-create a console; in sandboxed sessions
+// that auto-creation fails with a silent exit status 5 once the original
+// ancestor chain (bash -> dzb) is gone. A dedicated console is created once,
+// inherited by all descendants, and survives its parents.
 func spawnAttr() *syscall.SysProcAttr {
-	return &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
+	return &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNewConsole}
 }
 
 // PIDAlive reports whether the process still exists.
