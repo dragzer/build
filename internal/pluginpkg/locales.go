@@ -193,7 +193,13 @@ func mergePluginMetaLocale(hostBackendRoot string, manifest Manifest) error {
 	if strings.TrimSpace(hostBackendRoot) == "" {
 		return nil
 	}
-	localeDir := filepath.Join(hostBackendRoot, "internal", "pkg", "i18n", "locale")
+	return mergePluginMetaLocaleInto(filepath.Join(hostBackendRoot, "internal", "pkg", "i18n", "locale"), manifest)
+}
+
+// mergePluginMetaLocaleInto is mergePluginMetaLocale against an explicit
+// locale directory, so zero-copy dev generation can merge into its own copy of
+// the host locale packs without touching the source checkout.
+func mergePluginMetaLocaleInto(localeDir string, manifest Manifest) error {
 	prefix := "plugin." + manifest.ID + "."
 	for _, entry := range []struct {
 		file       string

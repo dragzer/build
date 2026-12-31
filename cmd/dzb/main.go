@@ -39,6 +39,10 @@ func main() {
 		err = cmdStaging(args)
 	case "assemble":
 		err = cmdAssemble(args)
+	case "devgen":
+		err = cmdDevGen(args)
+	case "devbuild":
+		err = cmdDevBuild(args)
 	case "validate":
 		err = cmdValidate(args)
 	case "pack":
@@ -84,6 +88,8 @@ func usage() {
 commands:
   staging        create a clean staging tree from a system checkout
   assemble       assemble plugin sources into a system/staging tree
+  devgen         generate patched host files + go overlay for zero-copy dev
+  devbuild       refresh devgen output and run go build with the overlay
   validate       pre-check an independent plugin repository
   pack           build a delivery zip from a plugin repository (or host tree)
   new-plugin     scaffold a new independent plugin repository
