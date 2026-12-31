@@ -5,7 +5,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 func TestDevGenWritesGeneratedTreeAndOverlay(t *testing.T) {
@@ -185,5 +187,100 @@ func TestDevGenRejectsPluginIDMismatch(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), `declares id "demo"`) {
 		t.Fatalf("expected id mismatch error, got %v", err)
+	}
+}
+
+func TestDevGenWaitsForActiveLock(t *testing.T) {
+	system := makeSystemTree(t)
+	pluginDir := makePluginDir(t, "demo")
+	gen := filepath.Join(t.TempDir(), "gen")
+	lock := filepath.Join(gen, devGenLockDir)
+	if err := os.MkdirAll(lock, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	released := make(chan struct{})
+	go func() {
+		time.Sleep(150 * time.Millisecond)
+		_ = os.RemoveAll(lock)
+		close(released)
+	}()
+	start := time.Now()
+	if _, err := DevGen(DevGenOptions{
+		SystemDir: system,
+		GenDir:    gen,
+		Plugins:   []DevGenPlugin{{ID: "demo", Dir: pluginDir}},
+	}); err != nil {
+		t.Fatalf("DevGen: %v", err)
+	}
+	<-released
+	if elapsed := time.Since(start); elapsed < 100*time.Millisecond {
+		t.Fatalf("DevGen finished in %v; expected it to wait for the active lock", elapsed)
+	}
+	if _, err := os.Stat(lock); !os.IsNotExist(err) {
+		t.Fatalf("lock directory not released: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(gen, ".tmp")); !os.IsNotExist(err) {
+		t.Fatalf("publish temp directory not cleaned: %v", err)
+	}
+}
+
+func TestDevGenRecoversStaleLock(t *testing.T) {
+	system := makeSystemTree(t)
+	pluginDir := makePluginDir(t, "demo")
+	gen := filepath.Join(t.TempDir(), "gen")
+	lock := filepath.Join(gen, devGenLockDir)
+	if err := os.MkdirAll(lock, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-2 * devGenLockStale)
+	if err := os.Chtimes(lock, old, old); err != nil {
+		t.Fatal(err)
+	}
+	res, err := DevGen(DevGenOptions{
+		SystemDir: system,
+		GenDir:    gen,
+		Plugins:   []DevGenPlugin{{ID: "demo", Dir: pluginDir}},
+	})
+	if err != nil {
+		t.Fatalf("DevGen did not recover stale lock: %v", err)
+	}
+	if res.UpdatedFiles == 0 {
+		t.Fatalf("expected generated files to be published, got %+v", res)
+	}
+	if _, err := os.Stat(lock); !os.IsNotExist(err) {
+		t.Fatalf("stale lock not removed: %v", err)
+	}
+}
+
+func TestDevGenHandlesConcurrentRuns(t *testing.T) {
+	system := makeSystemTree(t)
+	pluginDir := makePluginDir(t, "demo")
+	gen := filepath.Join(t.TempDir(), "gen")
+	var wg sync.WaitGroup
+	errCh := make(chan error, 4)
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := DevGen(DevGenOptions{
+				SystemDir: system,
+				GenDir:    gen,
+				Plugins:   []DevGenPlugin{{ID: "demo", Dir: pluginDir}},
+			})
+			if err != nil {
+				errCh <- err
+			}
+		}()
+	}
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		t.Fatalf("concurrent DevGen: %v", err)
+	}
+	if _, err := ReadDevGenMeta(gen); err != nil {
+		t.Fatalf("gen metadata unreadable after concurrent runs: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(gen, devGenLockDir)); !os.IsNotExist(err) {
+		t.Fatalf("lock directory left behind: %v", err)
 	}
 }

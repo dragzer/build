@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // DevGenPlugin names one external plugin repository mapped into the host
@@ -58,6 +59,41 @@ type goOverlay struct {
 
 const devGenMetaFile = "devgen.json"
 
+// DevGen can run from more than one process at once (dev-gui's watcher or
+// refresh button vs. `dzb devbuild` invoked by air). A lock directory inside
+// the gen dir serializes publishers; locks older than devGenLockStale are
+// treated as abandoned by a crashed run.
+const (
+	devGenLockDir     = ".devgen.lock"
+	devGenLockStale   = 60 * time.Second
+	devGenLockTimeout = 15 * time.Second
+)
+
+func acquireDevGenLock(genDir string) (func(), error) {
+	if err := os.MkdirAll(genDir, 0o755); err != nil {
+		return nil, err
+	}
+	lockPath := filepath.Join(genDir, devGenLockDir)
+	deadline := time.Now().Add(devGenLockTimeout)
+	for {
+		err := os.Mkdir(lockPath, 0o755)
+		if err == nil {
+			return func() { _ = os.RemoveAll(lockPath) }, nil
+		}
+		if !os.IsExist(err) {
+			return nil, fmt.Errorf("devgen: lock %s: %w", lockPath, err)
+		}
+		if info, statErr := os.Stat(lockPath); statErr == nil && time.Since(info.ModTime()) > devGenLockStale {
+			_ = os.RemoveAll(lockPath)
+			continue
+		}
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("devgen: timed out waiting for lock %s", lockPath)
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+}
+
 // DevGen writes the generated (patched) host files for zero-copy development:
 // page-map, plugin UI registry, merged admin/server locales, plugins/all/all.go
 // and plugin manifests, plus a `go build -overlay` mapping that points every
@@ -77,6 +113,11 @@ func DevGen(opts DevGenOptions) (DevGenResult, error) {
 	if err != nil {
 		return DevGenResult{}, err
 	}
+	unlock, err := acquireDevGenLock(absGen)
+	if err != nil {
+		return DevGenResult{}, err
+	}
+	defer unlock()
 	host := HostPaths{RepoRoot: absSystem, BackendRoot: filepath.Join(absSystem, "server")}
 	hostAdminSrc := filepath.Join(absSystem, "admin", "src")
 	pageMapSrc := filepath.Join(hostAdminSrc, "router", "page-map.tsx")
@@ -326,8 +367,12 @@ func ReadDevGenMeta(genDir string) (DevGenMeta, error) {
 }
 
 // syncTree copies src into dst, rewriting a file only when its bytes differ
-// so repeated builds never bump mtimes of unchanged generated files.
+// so repeated builds never bump mtimes of unchanged generated files. Each
+// changed file is written to a temp file inside dst and renamed into place, so
+// concurrent readers (Vite, go build) never see a truncated generated file.
 func syncTree(src, dst string) (int, error) {
+	tmpDir := filepath.Join(dst, ".tmp")
+	defer os.RemoveAll(tmpDir)
 	updated := 0
 	err := filepath.WalkDir(src, func(path string, d os.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -348,16 +393,44 @@ func syncTree(src, dst string) (int, error) {
 		if old, err := os.ReadFile(target); err == nil && bytes.Equal(old, data) {
 			return nil
 		}
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return err
-		}
-		if err := os.WriteFile(target, data, 0o644); err != nil {
+		if err := publishFile(target, data, tmpDir); err != nil {
 			return err
 		}
 		updated++
 		return nil
 	})
 	return updated, err
+}
+
+// publishFile atomically replaces target with data: the bytes are written to a
+// temp file under tmpDir (same volume) and renamed over target.
+func publishFile(target string, data []byte, tmpDir string) error {
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(tmpDir, 0o755); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(tmpDir, "gen-*")
+	if err != nil {
+		return err
+	}
+	name := f.Name()
+	cleanup := func() { _ = os.Remove(name) }
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		cleanup()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		cleanup()
+		return err
+	}
+	if err := os.Rename(name, target); err != nil {
+		cleanup()
+		return err
+	}
+	return nil
 }
 
 func slashAbs(path string) string {
