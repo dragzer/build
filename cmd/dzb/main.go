@@ -97,7 +97,7 @@ commands:
   version-check  check manifest/Meta/engine/lock version consistency
   lock           resolve refs to commit SHAs and write release.lock.json
   settle         normalise go.mod/go.sum/pnpm-lock.yaml of an assembled workspace
-  edition        inspect the single-file edition manifest (editions.yaml)
+  edition        inspect an explicit single-file edition manifest (-file)
   gen-openapi    generate/compare per-edition OpenAPI golden files
   version        print the CLI contract version
 `)
@@ -371,7 +371,7 @@ func cmdNewPlugin(args []string) error {
 func cmdDoctor(args []string) error {
 	fs := newFlagSet("doctor")
 	system := fs.String("system", defaultSystemDir(), "target system checkout")
-	edition := fs.String("edition", "", "edition name in editions.yaml (or a standalone YAML path)")
+	edition := fs.String("edition", "", "edition name in -edition-file (or a standalone YAML path)")
 	editionFile := fs.String("edition-file", pluginpkg.DefaultEditionFile, "single-file edition manifest")
 	lock := fs.String("lock", "", "release.lock.json")
 	workspace := fs.String("workspace", "", "staging workspace whose dependency lockfile hashes are verified against -lock")
@@ -440,17 +440,20 @@ func cmdVersionCheck(args []string) error {
 
 func cmdEdition(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: dzb edition <list|plugins> [-file editions.yaml] [-name NAME]")
+		return errors.New("usage: dzb edition <list|plugins> -file FILE [-name NAME]")
 	}
 	sub := args[0]
 	fs := newFlagSet("edition " + sub)
-	file := fs.String("file", pluginpkg.DefaultEditionFile, "single-file edition manifest")
+	file := fs.String("file", pluginpkg.DefaultEditionFile, "single-file edition manifest (required)")
 	name := fs.String("name", "", "edition name (required for plugins)")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: dzb edition <list|plugins> [-file editions.yaml] [-name NAME]")
+		fmt.Fprintln(os.Stderr, "usage: dzb edition <list|plugins> -file FILE [-name NAME]")
 	}
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
+	}
+	if strings.TrimSpace(*file) == "" {
+		return errors.New("-file is required (edition manifests are no longer shipped in the build repo)")
 	}
 	set, err := pluginpkg.LoadEditionSet(*file)
 	if err != nil {
@@ -500,7 +503,7 @@ func cmdEdition(args []string) error {
 
 func cmdLock(args []string) error {
 	fs := newFlagSet("lock")
-	edition := fs.String("edition", "", "edition name in editions.yaml (or a standalone YAML path; required)")
+	edition := fs.String("edition", "", "edition name in -edition-file (or a standalone YAML path; required)")
 	editionFile := fs.String("edition-file", pluginpkg.DefaultEditionFile, "single-file edition manifest")
 	systemDir := fs.String("system-dir", defaultSystemDir(), "target system checkout")
 	systemRef := fs.String("system-ref", "", "explicit system commit SHA (default: resolve edition ref / git HEAD)")
@@ -514,7 +517,7 @@ func cmdLock(args []string) error {
 	token := fs.String("token", "", "Git token for private repositories (default: $DZB_TOKEN, $GITHUB_TOKEN or $GH_TOKEN)")
 	workDir := fs.String("work-dir", "", "parent directory for the temporary staging tree")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: dzb lock -edition full [-edition-file editions.yaml] -system-dir SYSTEM_DIR -out release.lock.json [-update]")
+		fmt.Fprintln(os.Stderr, "usage: dzb lock -edition full -edition-file FILE -system-dir SYSTEM_DIR -out release.lock.json [-update]")
 	}
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -546,9 +549,39 @@ func cmdLock(args []string) error {
 			buildCommit = strings.TrimSpace(string(o))
 		}
 	}
+	selector := strings.TrimSpace(*edition)
+	manifestFile := strings.TrimSpace(*editionFile)
+	var inlineEdition pluginpkg.Edition
+	isPath := strings.HasSuffix(selector, ".yaml") || strings.HasSuffix(selector, ".yml")
+	if manifestFile == "" && !isPath && !strings.ContainsAny(selector, `/\`) {
+		// No edition manifest in the build repo: inherit the plugin set from
+		// the existing lock (or require an explicit -edition-file).
+		prev, err := pluginpkg.LoadLock(*out)
+		if err != nil {
+			return fmt.Errorf("-edition-file is required (or an existing %s to inherit from)", *out)
+		}
+		if prev.Edition != selector {
+			return fmt.Errorf("existing %s declares edition %q, requested %q", *out, prev.Edition, selector)
+		}
+		inlineEdition = pluginpkg.Edition{
+			Edition: prev.Edition,
+			System: pluginpkg.EditionRef{
+				Repo:   prev.System.Repo,
+				Ref:    prev.System.Ref,
+				Subdir: prev.System.Subdir,
+			},
+		}
+		for _, p := range prev.Plugins {
+			inlineEdition.Plugins = append(inlineEdition.Plugins, pluginpkg.EditionPlugin{
+				ID: p.ID, Repo: p.Repo, Ref: p.Ref, Subdir: p.Subdir,
+			})
+		}
+		selector = ""
+	}
 	lock, err := pluginpkg.BuildLock(context.Background(), pluginpkg.BuildLockOptions{
-		EditionSelector: *edition,
-		EditionFile:     *editionFile,
+		Edition:         inlineEdition,
+		EditionSelector: selector,
+		EditionFile:     manifestFile,
 		SystemDir:       *systemDir,
 		SystemRef:       *systemRef,
 		PluginDirs:      pluginDirs,

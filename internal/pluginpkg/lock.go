@@ -17,7 +17,7 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// EditionRef is a repo + human-readable ref declared in editions.yaml.
+// EditionRef is a repo + human-readable ref declared in an edition manifest.
 type EditionRef struct {
 	Repo   string `yaml:"repo"`
 	Ref    string `yaml:"ref"`
@@ -32,7 +32,7 @@ type EditionPlugin struct {
 	Subdir string `yaml:"subdir,omitempty"`
 }
 
-// Edition is the human-readable plugin set declaration (an entry in editions.yaml).
+// Edition is the human-readable plugin set declaration (an entry in an edition manifest).
 type Edition struct {
 	Edition string          `yaml:"edition"`
 	System  EditionRef      `yaml:"system"`
@@ -91,10 +91,11 @@ func IsCommitSHA(ref string) bool {
 	return commitSHAPattern.MatchString(strings.ToLower(strings.TrimSpace(ref)))
 }
 
-// DefaultEditionFile is the single-file edition manifest in the build repo.
-const DefaultEditionFile = "editions.yaml"
+// DefaultEditionFile is empty: edition manifests are supplied explicitly with
+// -edition-file (or -edition <path>) since the build repo no longer ships one.
+const DefaultEditionFile = ""
 
-// EditionSet is the single-file edition manifest (editions.yaml).
+// EditionSet is an explicit single-file edition manifest.
 type EditionSet struct {
 	Editions map[string]Edition `yaml:"editions"`
 }
@@ -172,8 +173,9 @@ func LoadEditionSelector(setPath, selector string) (Edition, error) {
 
 func resolveEdition(editionPath, selector, editionFile string) (Edition, bool, error) {
 	if strings.TrimSpace(selector) != "" {
-		if strings.TrimSpace(editionFile) == "" {
-			editionFile = DefaultEditionFile
+		editionFile = strings.TrimSpace(editionFile)
+		if editionFile == "" {
+			return Edition{}, true, errors.New("edition file is required (-edition-file or -edition <path>)")
 		}
 		e, err := LoadEditionSelector(editionFile, selector)
 		return e, true, err
@@ -344,6 +346,7 @@ type BuildLockOptions struct {
 	EditionPath     string
 	EditionSelector string
 	EditionFile     string
+	Edition         Edition // optional inline declaration (e.g. inherited from an existing lock)
 	SystemDir       string
 	SystemRepo      string
 	SystemRef       string            // explicit commit SHA; empty resolves HEAD of SystemDir
@@ -359,9 +362,16 @@ type BuildLockOptions struct {
 // repo/ref to a commit SHA, assemble into a fresh staging tree, merge
 // Go/npm dependencies, and record the resulting lockfile hashes.
 func BuildLock(ctx context.Context, opts BuildLockOptions) (LockFile, error) {
-	edition, _, err := resolveEdition(opts.EditionPath, opts.EditionSelector, opts.EditionFile)
-	if err != nil {
-		return LockFile{}, err
+	edition := opts.Edition
+	if opts.EditionPath != "" || opts.EditionSelector != "" || opts.EditionFile != "" {
+		loaded, _, err := resolveEdition(opts.EditionPath, opts.EditionSelector, opts.EditionFile)
+		if err != nil {
+			return LockFile{}, err
+		}
+		edition = loaded
+	}
+	if strings.TrimSpace(edition.Edition) == "" {
+		return LockFile{}, errors.New("edition declaration is required (-edition-file or -edition <path>, or an existing lock to inherit from)")
 	}
 	lock := LockFile{LockVersion: 1, Edition: edition.Edition}
 	lock.System.Repo = edition.System.Repo

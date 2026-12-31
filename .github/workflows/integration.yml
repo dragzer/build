@@ -38,7 +38,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        edition: [core, standard, full]
+        include:
+          - edition: core
+            plugins: ""
+          - edition: standard
+            plugins: "notice:dragzer/notice:main"
+          - edition: full
+            plugins: "notice:dragzer/notice:main,member:dragzer/member:main,social:dragzer/social:main"
     services:
       postgres:
         image: postgres:16-alpine
@@ -96,11 +102,11 @@ jobs:
         run: |
           set -euo pipefail
           dzb staging -system system -workspace "$WORKSPACE_DIR" -force
-          dzb edition plugins -file build/editions.yaml -name "${{ matrix.edition }}" \
-            | python3 -c "import json,sys; [print(p['id'], p['repo'], p['ref']) for p in json.load(sys.stdin)]" \
-            | while read -r id repo ref; do
+          if [ -n '${{ matrix.plugins }}' ]; then
+            echo '${{ matrix.plugins }}' | tr ',' '\n' | while IFS=: read -r _id repo ref; do
               dzb assemble -workspace "$WORKSPACE_DIR" -repo "$repo" -ref "$ref" -include-tests -force
             done
+          fi
           cat "$WORKSPACE_DIR/.dragz-assemble-manifest.json"
 
       - name: Backend checks and tests

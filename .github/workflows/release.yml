@@ -78,11 +78,11 @@ jobs:
           path: system
           token: ${{ github.token }}
 
-      - name: Verify lock refs and edition
+      - name: Verify lock refs
         run: |
           set -euo pipefail
           lock="${{ inputs.lock || 'release.lock.json' }}"
-          dzb doctor -system system -edition "${{ steps.meta.outputs.edition }}" -edition-file editions.yaml -lock "$lock"
+          dzb doctor -system system -lock "$lock"
 
       - name: Assemble locked plugins
         run: |

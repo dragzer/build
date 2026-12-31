@@ -9,7 +9,7 @@
 #   * switching back to full restores menus, grants, plugins and job wiring.
 #
 # Requires Docker Engine + Compose on Linux, a system checkout (SYSTEM_DIR) and
-# a staged plugin ref set (editions.yaml: full + core).
+# build/release.lock.json (plugin pins for the full edition; core has none).
 set -Eeuo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -39,14 +39,16 @@ assemble_edition() {
   local edition="$1" ws="$2"
   rm -rf "$ws"
   "$DZB_BIN" staging -system "$SYSTEM_DIR" -workspace "$ws" -build-dir "$BUILD_DIR" -force >/dev/null
-  python3 - "$BUILD_DIR/editions.yaml" "$edition" <<'PY' | while read -r id repo ref; do
-import sys, yaml
-doc = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
-for p in doc["editions"][sys.argv[2]].get("plugins") or []:
+  if [ "$edition" != "core" ]; then
+    python3 - "$BUILD_DIR/release.lock.json" <<'PY' | while read -r id repo ref; do
+import json, sys
+doc = json.load(open(sys.argv[1], encoding="utf-8"))
+for p in doc.get("plugins") or []:
     print(p["id"], p["repo"], p["ref"])
 PY
-    "$DZB_BIN" assemble -workspace "$ws" -repo "$repo" -ref "$ref" -force >/dev/null
-  done
+      "$DZB_BIN" assemble -workspace "$ws" -repo "$repo" -ref "$ref" -force >/dev/null
+    done
+  fi
   ok "assembled $edition staging"
 }
 

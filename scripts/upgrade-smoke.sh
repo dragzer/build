@@ -11,7 +11,7 @@
 # from that checkout. From v0.1.4 on the system tree no longer carries plugin
 # sources, so the previous release's staging is assembled from OLD_SYSTEM_DIR
 # plus the plugin pins in OLD_LOCK (that release's release.lock.json). The new
-# system + plugins are staged from SYSTEM_DIR and editions.yaml (full).
+# system + plugins are staged from SYSTEM_DIR and release.lock.json (full).
 set -Eeuo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -55,21 +55,6 @@ OLD_LAYOUT="$(system_layout "$OLD_SYSTEM_DIR")" || fail "OLD_SYSTEM_DIR=$OLD_SYS
 [ -d "$OLD_BUILD_DIR/targets/$OLD_LAYOUT" ] || fail "OLD_BUILD_DIR=$OLD_BUILD_DIR is missing targets/$OLD_LAYOUT"
 command -v "$DZB_BIN" >/dev/null 2>&1 || fail "dzb binary not found (set DZB_BIN)"
 command -v "$DZB_OLD_BIN" >/dev/null 2>&1 || fail "previous-release CLI not found (set DZB_OLD_BIN)"
-
-assemble_edition() {
-  local system="$1" ws="$2" edition="$3" label="$4" cli="$5" build_dir="$6"
-  rm -rf "$ws"
-  "$cli" staging -system "$system" -workspace "$ws" -build-dir "$build_dir" -force >/dev/null
-  python3 - "$build_dir/editions.yaml" "$edition" <<'PY' | while read -r id repo ref; do
-import sys, yaml
-doc = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
-for p in doc["editions"][sys.argv[2]].get("plugins") or []:
-    print(p["id"], p["repo"], p["ref"])
-PY
-    "$cli" assemble -workspace "$ws" -repo "$repo" -ref "$ref" -build-dir "$build_dir" -force >/dev/null
-  done
-  ok "assembled $label"
-}
 
 assemble_from_lock() {
   local system="$1" ws="$2" lock="$3" label="$4" cli="$5" build_dir="$6"
@@ -130,7 +115,7 @@ else
   build_images old "$OLD_WS" "$OLD_BUILD_DIR/targets" "$OLD_LAYOUT"
 fi
 log "building new full-edition staging and images"
-assemble_edition "$SYSTEM_DIR" "$NEW_WS" "full" "new full staging" "$DZB_BIN" "$BUILD_DIR"
+assemble_from_lock "$SYSTEM_DIR" "$NEW_WS" "$BUILD_DIR/release.lock.json" "new full staging" "$DZB_BIN" "$BUILD_DIR"
 build_new_images new "$NEW_WS"
 
 SMOKE_WORKSPACE="$NEW_WS"
