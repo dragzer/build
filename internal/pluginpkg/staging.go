@@ -76,24 +76,40 @@ func initStagingManifest(dest string) error {
 }
 
 func exportGitArchive(systemDir, ref, dest string) error {
-	cmd := exec.Command("git", "-C", systemDir, "archive", "--format=tar", ref)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	stdout, err := cmd.StdoutPipe()
+	// Write the archive to a temp file instead of streaming the pipe: on
+	// Windows a child git.exe can deadlock writing a large tar stream into a
+	// pipe that the parent fills slowly, so a self-contained file keeps the
+	// extraction independent of child-process pipe scheduling.
+	tmpTar, err := os.CreateTemp("", "dragz-archive-*.tar")
 	if err != nil {
 		return err
 	}
-	if err := cmd.Start(); err != nil {
+	tmpName := tmpTar.Name()
+	defer os.Remove(tmpName)
+	tmpTar.Close()
+
+	var stderr bytes.Buffer
+	cmd := exec.Command("git", "-C", systemDir, "archive", "--format=tar", "-o", tmpName, ref)
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if msg != "" {
+			return fmt.Errorf("staging: git archive %s: %w: %s", ref, err, msg)
+		}
 		return fmt.Errorf("staging: git archive %s: %w", ref, err)
 	}
-	tr := tar.NewReader(stdout)
+	f, err := os.Open(tmpName)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	tr := tar.NewReader(f)
 	for {
 		hdr, err := tr.Next()
 		if err == io.EOF {
 			break
 		}
 		if err != nil {
-			_ = cmd.Wait()
 			return fmt.Errorf("staging: read git archive: %w", err)
 		}
 		name := filepath.Clean(filepath.FromSlash(hdr.Name))
@@ -101,19 +117,16 @@ func exportGitArchive(systemDir, ref, dest string) error {
 			continue
 		}
 		if filepath.IsAbs(name) || name == ".." || strings.HasPrefix(name, ".."+string(os.PathSeparator)) {
-			_ = cmd.Wait()
 			return fmt.Errorf("staging: unsafe archive path %q", hdr.Name)
 		}
 		target := filepath.Join(dest, name)
 		switch hdr.Typeflag {
 		case tar.TypeDir:
 			if err := os.MkdirAll(target, 0o755); err != nil {
-				_ = cmd.Wait()
 				return err
 			}
 		case tar.TypeReg, tar.TypeRegA:
 			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-				_ = cmd.Wait()
 				return err
 			}
 			mode := os.FileMode(hdr.Mode).Perm()
@@ -122,35 +135,23 @@ func exportGitArchive(systemDir, ref, dest string) error {
 			}
 			out, err := os.OpenFile(target, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, mode)
 			if err != nil {
-				_ = cmd.Wait()
 				return err
 			}
 			if _, err := io.Copy(out, tr); err != nil {
 				out.Close()
-				_ = cmd.Wait()
 				return err
 			}
 			if err := out.Close(); err != nil {
-				_ = cmd.Wait()
 				return err
 			}
 		case tar.TypeSymlink:
 			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-				_ = cmd.Wait()
 				return err
 			}
 			if err := os.Symlink(hdr.Linkname, target); err != nil {
-				_ = cmd.Wait()
 				return fmt.Errorf("staging: symlink %s: %w", hdr.Name, err)
 			}
 		}
-	}
-	if err := cmd.Wait(); err != nil {
-		msg := strings.TrimSpace(stderr.String())
-		if msg != "" {
-			return fmt.Errorf("staging: git archive %s: %w: %s", ref, err, msg)
-		}
-		return fmt.Errorf("staging: git archive %s: %w", ref, err)
 	}
 	return nil
 }
