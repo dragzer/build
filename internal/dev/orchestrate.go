@@ -197,7 +197,7 @@ tmp_dir = %s
 
 [build]
   cmd = %s
-  bin = "%s"
+  bin = %s
   args_bin = ["-f", ".dev-local/%s.yaml"]
   delay = 800
   exclude_dir = [%s]
@@ -215,7 +215,7 @@ tmp_dir = %s
   clean_on_exit = true
 `,
 		relPath(systemServer, s.Paths.Root),
-		tomlString(tmpDir), tomlString(cmd), bin, svc,
+		tomlString(tmpDir), tomlString(cmd), tomlString(bin), svc,
 		tomlList(excludeDirs), tomlList(includeDirs))
 }
 
@@ -423,19 +423,23 @@ func (s *Stack) StartService(target string, env DeployEnv) error {
 	default:
 		return fmt.Errorf("unknown service: %s", target)
 	}
-	waitPortOpen(ServicePort(target, env), 30*time.Second)
+	if !waitPortOpen(ServicePort(target, env), 30*time.Second) {
+		return fmt.Errorf("%s did not open port %d within 30s (check %s)", target, ServicePort(target, env), s.logFile(target))
+	}
 	s.logf("  ok %s started", target)
 	return nil
 }
 
-func waitPortOpen(port int, limit time.Duration) {
+// waitPortOpen polls until port opens; reports whether it opened in time.
+func waitPortOpen(port int, limit time.Duration) bool {
 	deadline := time.Now().Add(limit)
 	for time.Now().Before(deadline) {
 		if PortOpen(port) {
-			return
+			return true
 		}
 		time.Sleep(300 * time.Millisecond)
 	}
+	return false
 }
 
 func runtime_windows() bool { return os.PathSeparator == '\\' }
