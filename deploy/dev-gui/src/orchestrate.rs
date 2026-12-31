@@ -94,6 +94,51 @@ pub(crate) fn gen_dir(paths: &Paths, plugins: &[String]) -> PathBuf {
     gen_root(paths).join(staging_dir_name(plugins))
 }
 
+fn is_hash_dir_name(name: &str) -> bool {
+    name.len() == 16 && name.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Remove sibling directories produced by earlier plugin selections under
+/// `root`, keeping `keep`. Only 16-hex directory names are removed, so unrelated
+/// files next to them are never touched.
+fn prune_hash_siblings(root: &Path, keep: &Path) {
+    let Ok(entries) = fs::read_dir(root) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path == keep || !path.is_dir() {
+            continue;
+        }
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if is_hash_dir_name(name) {
+            let _ = fs::remove_dir_all(&path);
+        }
+    }
+}
+
+/// Drop stale generated/staging trees from previous plugin selections and the
+/// legacy `state/gen` directory left by earlier zero-copy builds.
+fn prune_stale_state(paths: &Paths, keep_gen: Option<&Path>, keep_staging: Option<&Path>) {
+    let legacy = paths
+        .build
+        .join("bin")
+        .join("dev-gui")
+        .join("state")
+        .join("gen");
+    if legacy.is_dir() {
+        let _ = fs::remove_dir_all(&legacy);
+    }
+    if let Some(keep) = keep_gen {
+        prune_hash_siblings(&gen_root(paths), keep);
+    }
+    if let Some(keep) = keep_staging {
+        prune_hash_siblings(&staging_root(paths), keep);
+    }
+}
+
 /// Record `<hash>=<plugin1,plugin2,...>` in `app.conf`, preserving other
 /// config entries and previously recorded mappings so old staging trees
 /// remain identifiable.
@@ -1497,6 +1542,7 @@ fn start_stack(rt: &Runtime, paths: &Paths, sel: &Selection) -> Result<(), Strin
             match plan {
                 Ok(gen) => {
                     rt.log(Tab::Global, format!("mode: zero-copy -> {}", gen.display()));
+                    prune_stale_state(paths, Some(&gen), None);
                     zero_copy_gen = Some(gen);
                     rt.set_zero_copy(true);
                     config::set_last_deploy_mode(paths, Some("zero-copy"));
@@ -1575,6 +1621,7 @@ fn start_stack(rt: &Runtime, paths: &Paths, sel: &Selection) -> Result<(), Strin
             run_step(rt, "settle", &dzb, &args, &paths.build, &[])?;
             stack = staging;
             staging_mode = true;
+            prune_stale_state(paths, None, Some(&stack));
             config::set_last_deploy_mode(paths, Some("staging"));
         }
         enabled_plugins = external.clone();
@@ -2420,6 +2467,39 @@ mod tests {
             gen_dir(&paths, &plugins),
             gen_root(&paths).join(staging_dir_name(&plugins))
         );
+    }
+
+    #[test]
+    fn prune_stale_state_keeps_active_hash_and_removes_legacy_gen() {
+        let base = std::env::temp_dir().join(format!("dev-gui-prune-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let paths = Paths {
+            deploy: base.join("build/deploy"),
+            build: base.join("build"),
+            root: base.clone(),
+            config_dir: base.join("build/deploy/dev-gui/air"),
+        };
+        let keep = gen_root(&paths).join("0123456789abcdef");
+        let stale = gen_root(&paths).join("fedcba9876543210");
+        let staging_keep = staging_root(&paths).join("aaaabbbbccccdddd");
+        let staging_stale = staging_root(&paths).join("ddddccccbbbbaaaa");
+        let legacy = paths.build.join("bin/dev-gui/state/gen");
+        for dir in [&keep, &stale, &staging_keep, &staging_stale, &legacy] {
+            fs::create_dir_all(dir).unwrap();
+            fs::write(dir.join("marker"), "x").unwrap();
+        }
+        let unrelated = gen_root(&paths).join("notes");
+        fs::create_dir_all(&unrelated).unwrap();
+
+        prune_stale_state(&paths, Some(&keep), Some(&staging_keep));
+
+        assert!(keep.join("marker").is_file());
+        assert!(staging_keep.join("marker").is_file());
+        assert!(unrelated.is_dir(), "non-hash directories must be kept");
+        assert!(!stale.exists());
+        assert!(!staging_stale.exists());
+        assert!(!legacy.exists());
+        let _ = fs::remove_dir_all(&base);
     }
 
     #[test]
