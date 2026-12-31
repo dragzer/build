@@ -8,8 +8,6 @@ deploy/.env
 deploy/.deploy-state
 deploy/backups/
 deploy/k8s/secret.yaml
-# local dev staging assembled by dev-gui (multi-plugin)
-.dev-staging/
 *.zip
 *.log
 .DS_Store

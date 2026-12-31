@@ -1,7 +1,9 @@
 # Thin wrapper around deploy/scripts/*.sh — run `make help`.
 #   make up                     build images from the staging tree and start the stack
 #   make deploy TAG=v1.2.0      production: pull registry images and roll them out
-# Dev hot reload is driven by build/bin/dev-gui.exe on the Windows host (see docs/zh/docs/deploy.md).
+# Dev hot reload is driven by dzb (see docs/zh/docs/deploy.md): `dzb local` runs
+# postgres/redis in Docker plus air/Vite on the host; `dzb wsl` (Windows default)
+# forwards the same orchestration into WSL.
 # Override WORKSPACE_DIR / ENV_FILE on the command line when needed:
 #   make up WORKSPACE_DIR=/path/to/staging ENV_FILE=/etc/dragz/.env
 

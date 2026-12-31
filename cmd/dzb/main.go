@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -43,6 +44,10 @@ func main() {
 		err = cmdDevGen(args)
 	case "devbuild":
 		err = cmdDevBuild(args)
+	case "local":
+		err = cmdLocal("local", args)
+	case "wsl":
+		err = cmdWSL(args)
 	case "validate":
 		err = cmdValidate(args)
 	case "pack":
@@ -72,6 +77,16 @@ func main() {
 		usage()
 		return
 	default:
+		// Bare dev verbs resolve to the platform default mode: wsl on
+		// Windows, local elsewhere.
+		if DevVerbs[cmd] {
+			if runtime.GOOS == "windows" {
+				err = cmdWSL(append([]string{cmd}, args...))
+			} else {
+				err = cmdLocal("local", append([]string{cmd}, args...))
+			}
+			break
+		}
 		fmt.Fprintf(os.Stderr, "dzb: unknown command %q\n", cmd)
 		usage()
 		os.Exit(2)
@@ -90,6 +105,8 @@ commands:
   assemble       assemble plugin sources into a system/staging tree
   devgen         generate patched host files + go overlay for zero-copy dev
   devbuild       refresh devgen output and run go build with the overlay
+  local          run the local dev stack (postgres/redis + air/Vite); bare "dzb local" opens the panel
+  wsl            Windows-only: forward local into WSL (default mode on Windows)
   validate       pre-check an independent plugin repository
   pack           build a delivery zip from a plugin repository (or host tree)
   new-plugin     scaffold a new independent plugin repository

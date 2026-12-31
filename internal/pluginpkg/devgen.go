@@ -59,8 +59,8 @@ type goOverlay struct {
 
 const devGenMetaFile = "devgen.json"
 
-// DevGen can run from more than one process at once (dev-gui's watcher or
-// refresh button vs. `dzb devbuild` invoked by air). A lock directory inside
+// DevGen can run from more than one process at once (`dzb devbuild` invoked
+// by air vs. by an explicit `dzb devgen`). A lock directory inside
 // the gen dir serializes publishers; locks older than devGenLockStale are
 // treated as abandoned by a crashed run.
 const (

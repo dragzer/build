@@ -1,8 +1,8 @@
-// Vite dev plugin for dev-gui's zero-copy dev mode.
+// Vite dev plugin for dzb's zero-copy dev mode.
 //
-// dev-gui starts Vite from system/admin with
-//   DEV_GUI_VITE_PLUGIN=<this file>
-//   DEV_GUI_VITE_CONFIG=<gen>/vite.json
+// dzb starts Vite from system/admin with
+//   DEV_VITE_PLUGIN=<this file>
+//   DEV_VITE_CONFIG=<gen>/vite.json
 // and system/admin/vite.config.ts appends the plugin returned by default().
 //
 // The plugin lets the Vite dev server read plugin sources and generated host
@@ -18,8 +18,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 function readConfig() {
-  const file = process.env.DEV_GUI_VITE_CONFIG;
-  if (!file) throw new Error('DEV_GUI_VITE_CONFIG is not set');
+  const file = process.env.DEV_VITE_CONFIG;
+  if (!file) throw new Error('DEV_VITE_CONFIG is not set');
   return JSON.parse(fs.readFileSync(file, 'utf8'));
 }
 
@@ -54,7 +54,7 @@ function tryFile(base, exts = MODULE_EXTS) {
   return null;
 }
 
-export default function devGuiPlugin() {
+export default function devVitePlugin() {
   const cfg = readConfig();
   const root = path.resolve(cfg.root);
   const srcDir = path.resolve(cfg.srcDir);
@@ -99,7 +99,7 @@ export default function devGuiPlugin() {
   }
 
   return {
-    name: 'dev-gui-zero-copy',
+    name: 'dzb-zero-copy',
     enforce: 'pre',
     resolveId(source, importer) {
       const spec = stripQuery(source);
