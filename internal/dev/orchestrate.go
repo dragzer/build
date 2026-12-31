@@ -170,6 +170,12 @@ func (s *Stack) renderAirConfig(svc, gen string, external []string) string {
 	systemServer := s.Paths.SystemServerDir()
 	dzbRel := relPath(systemServer, s.Paths.DzbPath())
 	genRel := relPath(systemServer, gen)
+	if runtime_windows() {
+		// air runs the command through cmd.exe on Windows, which cannot
+		// execute a forward-slash relative path like ../../build/bin/dzb.exe.
+		dzbRel = filepath.FromSlash(dzbRel)
+		genRel = filepath.FromSlash(genRel)
+	}
 	tmpDir := "system" + sep + "server" + sep + ".air-" + svc
 	bin := ".air-" + svc + string(os.PathSeparator) + svc + ext
 	cmd := fmt.Sprintf("%s devbuild -gen %s -pkg ./cmd/%s -out %s", dzbRel, genRel, svc, bin)
