@@ -11,7 +11,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -58,11 +60,63 @@ func (in *Infra) composeArgs(args ...string) []string {
 	return append(out, args...)
 }
 
-// composeEnv satisfies the ${STACK_ROOT:?} / ${DEPLOY_DIR:?} interpolations.
+// wslDaemonRelayAddr is the TCP endpoint of the user-level socat relay inside
+// WSL (systemd user unit docker-tcp-relay.service) that forwards to the WSL
+// docker engine's unix socket. Windows-native `dzb local` runs postgres/redis
+// against that daemon through it, while air/vite run natively on Windows.
+const wslDaemonRelayAddr = "tcp://127.0.0.1:2375"
+
+// dockerEnv returns the environment for docker CLI invocations. On Windows it
+// defaults DOCKER_HOST to the WSL relay unless the caller set one explicitly
+// (e.g. a real Docker Desktop install keeps working via DOCKER_HOST or a
+// named pipe already present in the environment).
+func dockerEnv() []string {
+	env := os.Environ()
+	if runtime.GOOS != "windows" || hasEnvKey(env, "DOCKER_HOST") {
+		return env
+	}
+	return append(env, "DOCKER_HOST="+wslDaemonRelayAddr)
+}
+
+func hasEnvKey(env []string, key string) bool {
+	prefix := key + "="
+	for _, kv := range env {
+		if strings.HasPrefix(kv, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// daemonPathCache memoizes wslpath translations per source path; wslpath
+// spawns a process and composeEnv is called for every docker invocation.
+var daemonPathCache sync.Map
+
+// daemonPath maps a Windows path into the WSL filesystem when the docker
+// daemon runs inside WSL: the daemon resolves bind-mount sources itself and
+// only understands Linux paths. Non-Windows hosts and non-Windows paths pass
+// through unchanged.
+func daemonPath(p string) string {
+	if runtime.GOOS != "windows" || p == "" || filepath.VolumeName(p) == "" {
+		return p
+	}
+	if v, ok := daemonPathCache.Load(p); ok {
+		return v.(string)
+	}
+	mapped, err := wslPath(p)
+	if err != nil {
+		return p
+	}
+	daemonPathCache.Store(p, mapped)
+	return mapped
+}
+
+// composeEnv satisfies the ${STACK_ROOT:?} / ${DEPLOY_DIR:?} interpolations,
+// routing DOCKER_HOST to the WSL relay and translating host paths on Windows.
 func (in *Infra) composeEnv() []string {
-	return append(os.Environ(),
-		"STACK_ROOT="+in.StackRoot,
-		"DEPLOY_DIR="+in.Paths.Deploy,
+	return append(dockerEnv(),
+		"STACK_ROOT="+daemonPath(in.StackRoot),
+		"DEPLOY_DIR="+daemonPath(in.Paths.Deploy),
 	)
 }
 
@@ -102,11 +156,15 @@ func (in *Infra) DockerAvailable() error {
 		return errors.New("docker CLI not found; install Docker Desktop (macOS/Windows) or Docker Engine (Linux)")
 	}
 	cmd := exec.Command("docker", "info")
-	cmd.Env = os.Environ()
+	cmd.Env = dockerEnv()
 	if out, err := cmd.CombinedOutput(); err != nil {
 		msg := strings.TrimSpace(string(out))
 		if msg == "" {
 			msg = err.Error()
+		}
+		if runtime.GOOS == "windows" {
+			msg += "\n(on Windows the default daemon is the WSL relay " + wslDaemonRelayAddr +
+				"; inside WSL check: systemctl --user status docker-tcp-relay)"
 		}
 		return fmt.Errorf("docker daemon is not running: %s", msg)
 	}
