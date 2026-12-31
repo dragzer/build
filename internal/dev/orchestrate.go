@@ -446,12 +446,20 @@ func isDarwin() bool { return runtime.GOOS == "darwin" }
 
 // UpOptions control one `up` invocation.
 type UpOptions struct {
-	Targets   []string // parsed targets; empty = all
+	Targets   []string // parsed targets; empty = all services (infra auto-started)
 	Plugins   []string // non-empty overrides the saved selection
 	NoMigrate bool
 }
 
 // Up implements `dzb local up [targets...]`.
+//
+// Target semantics:
+//   - (empty)        all services (admin-api, jobs-runner, admin-web); infra is
+//     auto-started when not running (without migrations)
+//   - all            infra (with migrations/plugin enable/config render) + all services
+//   - infra          postgres + redis + migrations + config rendering, no services
+//   - pg / redis     ensure just that infra piece
+//   - <service>      gen + start that service; infra auto-started when needed
 func (s *Stack) Up(opts UpOptions) error {
 	if len(opts.Plugins) > 0 {
 		s.Plugins = CanonicalPlugins(opts.Plugins)
@@ -463,43 +471,56 @@ func (s *Stack) Up(opts UpOptions) error {
 	targets := normalizeTargets(opts.Targets)
 	env := LoadEnv(filepath.Join(s.Paths.Deploy, ".env"))
 
-	needInfra, needGen, services := false, false, []string{}
+	// plan: what to bring up
+	fullInfra := false // infra.Up + migrations + plugin enable + config render
+	autoInfra := false // ensure infra running only (no migrations)
+	onlyPG, onlyRedis := false, false
+	needGen := false
+	services := []string{}
 	if len(targets) == 0 {
-		needInfra, needGen = true, true
+		autoInfra, needGen = true, true
 		services = append(services, ServiceTargets...)
 	} else {
 		for _, t := range targets {
 			switch t {
 			case "all":
-				needInfra, needGen = true, true
+				fullInfra, needGen = true, true
 				services = append(services, ServiceTargets...)
 			case "infra":
-				needInfra = true
+				fullInfra = true
+			case "pg":
+				onlyPG = true
+			case "redis":
+				onlyRedis = true
 			default:
 				needGen = true
 				if t != "admin-web" {
-					needInfra = true
+					autoInfra = true
 				}
 				services = append(services, t)
 			}
 		}
 	}
 
-	s.logf("==> stopping previous services (if any)")
-	s.stopAllServices()
+	infra := s.InfraDriver()
 
-	if needGen {
-		if _, err := s.EnsureDzb(); err != nil {
-			return err
-		}
-		s.logf("==> generating zero-copy tree (plugins: %s)", strings.Join(s.Plugins, ", "))
-		if _, err := s.Generate(); err != nil {
-			return err
-		}
+	if onlyPG {
+		return infra.EnsurePostgres()
+	}
+	if onlyRedis {
+		return infra.EnsureRedis()
 	}
 
-	infra := s.InfraDriver()
-	if needInfra {
+	// Auto-infra escalates to the full flow on first use: when postgres is
+	// not running or host configs were never rendered, migrations and config
+	// rendering are required for the Go services to start at all.
+	configsReady := fileExists(filepath.Join(s.Paths.SystemServerDir(), ".dev-local", "admin-api.yaml"))
+	if autoInfra && (!infra.PostgresRunning() || !configsReady) {
+		fullInfra = true
+		autoInfra = false
+	}
+
+	if fullInfra {
 		s.logf("==> infra: postgres/redis, migrations, config rendering")
 		if err := infra.Up(); err != nil {
 			return err
@@ -517,7 +538,20 @@ func (s *Stack) Up(opts UpOptions) error {
 		}
 	}
 
+	// stop only the services we are about to (re)start
 	if len(services) > 0 {
+		for _, svc := range services {
+			s.StopTarget(svc)
+		}
+		if needGen {
+			if _, err := s.EnsureDzb(); err != nil {
+				return err
+			}
+			s.logf("==> generating zero-copy tree (plugins: %s)", strings.Join(s.Plugins, ", "))
+			if _, err := s.Generate(); err != nil {
+				return err
+			}
+		}
 		s.logf("==> starting services")
 		for _, svc := range services {
 			if svc == "admin-web" {
@@ -545,16 +579,22 @@ func (s *Stack) Up(opts UpOptions) error {
 
 // DownOptions control one `down` invocation.
 type DownOptions struct {
-	Targets []string // empty = everything
+	Targets []string // empty = all services (infra stays up)
 }
 
 // Down implements `dzb local down [targets...]`.
+//
+//   - (empty)   stop admin-api / jobs-runner / admin-web; infra stays up
+//   - all       stop services + postgres/redis (volumes kept)
+//   - infra     stop services first, then postgres/redis
+//   - pg/redis  stop just that container
+//   - <service> stop that service
 func (s *Stack) Down(opts DownOptions) error {
 	targets := normalizeTargets(opts.Targets)
 	stopServices := false
 	downInfra := false
 	if len(targets) == 0 {
-		stopServices, downInfra = true, true
+		stopServices = true
 	} else {
 		for _, t := range targets {
 			switch t {
@@ -563,6 +603,14 @@ func (s *Stack) Down(opts DownOptions) error {
 			case "infra":
 				stopServices = true
 				downInfra = true
+			case "pg":
+				if err := s.InfraDriver().StopService("postgres"); err != nil {
+					return err
+				}
+			case "redis":
+				if err := s.InfraDriver().StopService("redis"); err != nil {
+					return err
+				}
 			default:
 				s.StopTarget(t)
 			}

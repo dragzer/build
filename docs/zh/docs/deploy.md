@@ -60,9 +60,9 @@ bash deploy/scripts/backup.sh                       # 备份库 + uploads 到 de
 bash deploy/scripts/restore.sh deploy/backups/db-<时间戳>.dump --yes
 bash deploy/scripts/healthcheck.sh --wait 120
 go build -o bin/dzb ./cmd/dzb                      # 构建 dzb（开发编排入口，含 internal/dev）
-dzb local up                                       # postgres/redis(Docker) + 迁移 + 渲染配置 + air×2 + Vite
+dzb local up                                       # 启动全部服务（infra 未起自动先起）；up all 连迁移与渲染一起跑
 dzb local status [--json]                          # 基础设施与服务状态
-dzb local down                                     # 停栈（保留数据卷）
+dzb local down                                     # 停全部服务（infra 保持运行；down all 连 infra）
 dzb wsl up                                         # Windows 默认模式：同一编排转发进 WSL
 bash deploy/scripts/deploy.sh --prod --tag v1.2.0   # 生产：校验 .env → 拉镜像 → 迁移 → 滚动更新
 bash deploy/scripts/rollback.sh                     # 回滚到上一次 --prod 部署的标签
@@ -89,11 +89,15 @@ bash deploy/scripts/rollback.sh                     # 回滚到上一次 --prod 
 常用命令：
 
 ```bash
-dzb local up                        # infra + 迁移 + 渲染配置 + air×2 + Vite（--plugins a,b / --no-migrate）
-dzb local up infra                  # 只起 postgres/redis + 迁移
-dzb local up admin-api              # 只起单个服务（infra 未起会自动先起）
-dzb local status [--json]           # 状态；logs [-f]、restart、down、open
-dzb local pg|redis install|init|start|stop|status|migrate|backup|import|reset
+dzb local up                        # 默认启动全部服务（admin-api/jobs-runner/admin-web；infra 未起自动先起并补渲染/迁移）
+dzb local up all                    # infra + 迁移 + 渲染配置 + 全部服务（--plugins a,b / --no-migrate）
+dzb local up infra                  # 只起 postgres/redis + 迁移（不起服务）
+dzb local up pg                     # 只确保 postgres（up redis 同理）
+dzb local up admin-api              # 只起单个服务
+dzb local down                      # 默认只停全部服务（infra 保持运行）
+dzb local down all                  # 服务 + infra 一起停（数据卷保留）
+dzb local status [--json]           # 状态；logs [-f]、restart、open
+dzb local pg restart                # 单独重启 postgres：pg|redis install|init|start|restart|stop|status|migrate|backup|import|reset
 dzb local                           # 交互面板（TTY 下进入 TUI）
 ```
 
@@ -101,7 +105,7 @@ dzb local                           # 交互面板（TTY 下进入 TUI）
 - **迁移**：与生产 `migrate.sh` 同一台账（`schema_migration`，checksum = 文件 sha256），已应用文件被改动会报漂移；`dzb local pg reset --yes` 重建库并全量迁移。
 - **数据管理**：`pg backup/import/reset`、`redis backup/import/reset`（破坏性操作需 `--yes`，备份落在 `bin/dev/backups/pg/`）。
 - **前提**：docker 可用；`go`、`air`（`go install github.com/air-verse/air@v1.61.7`）、`node`/`pnpm` 在 PATH 中；缺失时启动报错并给出一行安装提示（不做自动安装）。
-- **停止**：`dzb local down` 先停服务再停基础设施（数据卷保留）；TUI 退出不会停服务。
+- **停止**：`dzb local down` 默认只停服务，infra 保持运行；`down all` / `down infra` 连基础设施一起停（数据卷保留）；TUI 退出不会停服务。
 
 ## Kubernetes（k3s）
 

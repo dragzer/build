@@ -60,9 +60,9 @@ bash deploy/scripts/backup.sh                       # dump DB + uploads into dep
 bash deploy/scripts/restore.sh deploy/backups/db-<timestamp>.dump --yes
 bash deploy/scripts/healthcheck.sh --wait 120
 go build -o bin/dzb ./cmd/dzb                      # build dzb (dev orchestration entry, includes internal/dev)
-dzb local up                                       # postgres/redis (Docker) + migrations + rendered configs + air x2 + Vite
+dzb local up                                       # start all services (infra auto-started); up all also runs migrations/configs
 dzb local status [--json]                          # infra and service state
-dzb local down                                     # stop the stack (volumes kept)
+dzb local down                                     # stop all services (infra stays up; down all stops infra too)
 dzb wsl up                                         # Windows default mode: same orchestration forwarded into WSL
 bash deploy/scripts/deploy.sh --prod --tag v1.2.0   # production: validate .env -> pull images -> migrate -> roll out
 bash deploy/scripts/rollback.sh                     # back to the tag of the previous --prod deploy
@@ -89,11 +89,15 @@ The dev entrypoint is `dzb local` (source `internal/dev/`, built together with `
 Common commands:
 
 ```bash
-dzb local up                        # infra + migrations + rendered configs + air x2 + Vite (--plugins a,b / --no-migrate)
-dzb local up infra                  # postgres/redis + migrations only
-dzb local up admin-api              # start a single service (infra auto-starts when needed)
-dzb local status [--json]           # state; logs [-f], restart, down, open
-dzb local pg|redis install|init|start|stop|status|migrate|backup|import|reset
+dzb local up                        # default: start all services (infra auto-started, incl. migrations/configs on first use)
+dzb local up all                    # infra + migrations + rendered configs + all services (--plugins a,b / --no-migrate)
+dzb local up infra                  # postgres/redis + migrations only (no services)
+dzb local up pg                     # ensure postgres only (up redis likewise)
+dzb local up admin-api              # start a single service
+dzb local down                      # default: stop all services (infra stays up)
+dzb local down all                  # stop services + infra (volumes kept)
+dzb local status [--json]           # state; logs [-f], restart, open
+dzb local pg restart                # restart postgres alone: pg|redis install|init|start|restart|stop|status|migrate|backup|import|reset
 dzb local                           # interactive panel (TUI when stdout is a terminal)
 ```
 
@@ -101,7 +105,7 @@ dzb local                           # interactive panel (TUI when stdout is a te
 - **Migrations**: same `schema_migration` ledger as production `migrate.sh` (checksum = file sha256); editing an applied file is reported as drift; `dzb local pg reset --yes` recreates the database and re-applies everything.
 - **Data management**: `pg backup/import/reset`, `redis backup/import/reset` (destructive operations require `--yes`; backups land in `bin/dev/backups/pg/`).
 - **Prerequisites**: docker available; `go`, `air` (`go install github.com/air-verse/air@v1.61.7`), `node`/`pnpm` on PATH; missing tools fail the start with a one-line install hint (no auto-install).
-- **Stopping**: `dzb local down` stops services first, then infra (volumes kept); quitting the TUI does not stop services.
+- **Stopping**: `dzb local down` stops only the services by default, infra stays up; `down all` / `down infra` also stop postgres/redis (volumes kept); quitting the TUI does not stop services.
 
 ## Kubernetes (k3s)
 

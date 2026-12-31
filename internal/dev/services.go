@@ -60,7 +60,7 @@ func DisplayService(name string) string {
 // ValidTarget reports whether the string is a valid up/down target.
 func ValidTarget(s string) bool {
 	switch s {
-	case "all", "infra":
+	case "all", "infra", "pg", "redis":
 		return true
 	}
 	for _, svc := range ServiceTargets {

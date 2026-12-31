@@ -65,17 +65,20 @@ func devUsage(mode string) {
 
 commands:
   (none)              interactive panel when stdout is a terminal
-  up [targets...]     start infra/services/all (targets: infra admin-api jobs-runner admin-web all)
+  up [targets...]     default: start all services (infra auto-started when needed)
+                      targets: all (infra+migrations+services), infra (pg+redis+migrations),
+                               pg, redis, admin-api, jobs-runner, admin-web
                       flags: --plugins a,b --no-migrate --foreground
-  down [targets...]   stop infra/services/all (data is kept)
+  down [targets...]   default: stop all services (infra stays up)
+                      targets: all (also stops infra), infra, pg, redis, or a service
   restart [targets...]  stop then start the given targets
   status [--json]     show infra and service state
   logs [targets...] [-f] [--tail N]
   open                open the admin frontend in a browser
   config [--json]     print the effective configuration
-  pg    install|init|start|stop|status|migrate|backup|import|reset
+  pg    install|init|start|restart|stop|status|migrate|backup|import|reset
                       flags: --out FILE  --yes
-  redis install|init|start|stop|status|backup|import|reset
+  redis install|init|start|restart|stop|status|backup|import|reset
                       flags: --out FILE  --yes
 `, mode)
 }
@@ -280,6 +283,11 @@ func devRunPg(mode string, args []string) error {
 		return infra.BootstrapRoles()
 	case "start":
 		return infra.EnsurePostgres()
+	case "restart":
+		if err := infra.StopService("postgres"); err != nil {
+			return err
+		}
+		return infra.EnsurePostgres()
 	case "stop":
 		return infra.StopService("postgres")
 	case "status":
@@ -360,6 +368,11 @@ func devRunRedis(mode string, args []string) error {
 	case "init":
 		return infra.EnsureRedis()
 	case "start":
+		return infra.EnsureRedis()
+	case "restart":
+		if err := infra.StopService("redis"); err != nil {
+			return err
+		}
 		return infra.EnsureRedis()
 	case "stop":
 		return infra.StopService("redis")
