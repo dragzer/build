@@ -37,8 +37,6 @@ func main() {
 		err = cmdStaging(args)
 	case "assemble":
 		err = cmdAssemble(args)
-	case "devgen":
-		err = cmdDevGen(args)
 	case "devbuild":
 		err = cmdDevBuild(args)
 	case "local":
@@ -89,7 +87,6 @@ func usage() {
 commands:
   staging        create a clean staging tree from a system checkout
   assemble       assemble plugin sources into a system/staging tree
-  devgen         generate patched host files + go overlay for zero-copy dev
   devbuild       refresh devgen output and run go build with the overlay
   local          run the local dev stack (postgres/redis + air/Vite); bare "dzb local" opens the panel
   validate       pre-check an independent plugin repository

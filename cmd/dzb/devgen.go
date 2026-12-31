@@ -48,44 +48,6 @@ func acquireDevBuildLock(genDir string) (func(), error) {
 	}
 }
 
-func cmdDevGen(args []string) error {
-	fs := newFlagSet("devgen")
-	system := fs.String("system", ".", "system checkout root (contains server/ and admin/)")
-	gen := fs.String("gen", "", "generated output directory (required)")
-	pluginFlags := multiFlag{}
-	fs.Var(&pluginFlags, "plugin", "id=dir local plugin repository (repeatable, in dependency order)")
-	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: dzb devgen -system SYSTEM_DIR -gen GEN_DIR -plugin id=dir [-plugin id=dir]...")
-	}
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	if strings.TrimSpace(*gen) == "" {
-		return errors.New("-gen is required")
-	}
-	plugins, err := parseDevGenPlugins(pluginFlags)
-	if err != nil {
-		return err
-	}
-	res, err := pluginpkg.DevGen(pluginpkg.DevGenOptions{
-		SystemDir: *system,
-		GenDir:    *gen,
-		Plugins:   plugins,
-	})
-	if err != nil {
-		return err
-	}
-	fmt.Printf(
-		"devgen: %d plugin(s) %s, %d overlay entries, %d file(s) updated -> %s\n",
-		len(res.Plugins),
-		strings.Join(res.Plugins, ","),
-		res.OverlayEntries,
-		res.UpdatedFiles,
-		res.GenDir,
-	)
-	return nil
-}
-
 // cmdDevBuild refreshes the generated tree from devgen.json, then runs
 // `go build -overlay` from the host server/ directory. It is the build command
 // air invokes on every change, so the overlay always lists the current files
@@ -153,19 +115,4 @@ func cmdDevBuild(args []string) error {
 	}
 	fmt.Printf("devbuild: built %s -> %s\n", *pkg, absOut)
 	return nil
-}
-
-func parseDevGenPlugins(items []string) ([]pluginpkg.DevGenPlugin, error) {
-	out := make([]pluginpkg.DevGenPlugin, 0, len(items))
-	for _, item := range items {
-		id, dir, ok := strings.Cut(item, "=")
-		if !ok || strings.TrimSpace(id) == "" || strings.TrimSpace(dir) == "" {
-			return nil, fmt.Errorf("invalid -plugin %q (want id=dir)", item)
-		}
-		out = append(out, pluginpkg.DevGenPlugin{
-			ID:  strings.TrimSpace(id),
-			Dir: strings.TrimSpace(dir),
-		})
-	}
-	return out, nil
 }

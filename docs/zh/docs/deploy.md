@@ -99,7 +99,7 @@ dzb local pg restart                # 单独重启 postgres：pg|redis install|i
 dzb local                           # 交互面板（TTY 下进入 TUI）
 ```
 
-- **插件装配（zero-copy）**：`dzb devgen` 把 `system` 与勾选插件（`--plugins a,b`，持久化在 `bin/dev/app.conf`）生成到 `bin/dev/state/.gen/<16位hex>/`（规范化插件列表的 FNV-1a 哈希）；air 的重建通过 `dzb devbuild -overlay` 完成。host 配置渲染为 `system/server/.dev-local/{admin-api,jobs-runner}.yaml`（DSN 指向 `127.0.0.1:${DB_PORT}` / `127.0.0.1:${REDIS_PORT}`）；Vite 经 `DEV_VITE_PLUGIN`/`DEV_VITE_CONFIG` 读取生成的 page-map/registry/locales 与插件页面目录。
+- **插件装配（zero-copy）**：devgen 生成阶段把 `system` 与勾选插件（`--plugins a,b`，持久化在 `bin/dev/app.conf`）生成到 `bin/dev/state/.gen/<16位hex>/`（规范化插件列表的 FNV-1a 哈希）；air 的重建通过 `dzb devbuild` 完成，每次重建前自动刷新生成树。host 配置渲染为 `system/server/.dev-local/{admin-api,jobs-runner}.yaml`（DSN 指向 `127.0.0.1:${DB_PORT}` / `127.0.0.1:${REDIS_PORT}`）；Vite 经 `DEV_VITE_PLUGIN`/`DEV_VITE_CONFIG` 读取生成的 page-map/registry/locales 与插件页面目录。
 - **迁移**：与生产 `migrate.sh` 同一台账（`schema_migration`，checksum = 文件 sha256），已应用文件被改动会报漂移；`dzb local pg reset --yes` 重建库并全量迁移。
 - **数据管理**：`pg backup/import/reset`、`redis backup/import/reset`（破坏性操作需 `--yes`，备份落在 `bin/dev/backups/pg/`）。
 - **前提**：docker 可用；`go`、`air`（`go install github.com/air-verse/air@v1.61.7`）、`node`/`pnpm` 在 PATH 中；缺失时启动报错并给出一行安装提示（不做自动安装）。
