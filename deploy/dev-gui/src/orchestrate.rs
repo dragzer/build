@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
@@ -221,6 +221,9 @@ pub struct Runtime {
     zero_copy: Arc<AtomicBool>,
     /// Stop flag for the in-process file-sync watcher.
     filesync: Arc<Mutex<Option<Arc<AtomicBool>>>>,
+    /// Stop flag for the zero-copy input watcher that re-runs `dzb devgen` when
+    /// manifest.json / page-map.json / admin locales change.
+    genwatch: Arc<Mutex<Option<Arc<AtomicBool>>>>,
     /// Process currently owning each service port (found via netstat).
     attached: Arc<Mutex<HashMap<Tab, AttachedProc>>>,
     /// Persistent per-service stdout/stderr log files for replay after a GUI restart.
@@ -245,6 +248,7 @@ impl Runtime {
                 config::last_deploy_mode(paths).as_deref() == Some("zero-copy"),
             )),
             filesync: Arc::new(Mutex::new(None)),
+            genwatch: Arc::new(Mutex::new(None)),
             attached: Arc::new(Mutex::new(HashMap::new())),
             logs_dir: paths.build.join("bin").join("dev-gui").join("logs"),
             tx,
@@ -392,6 +396,32 @@ impl Runtime {
 
     fn take_filesync(&self) -> Option<Arc<AtomicBool>> {
         self.filesync
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take()
+    }
+
+    pub(crate) fn genwatch_active(&self) -> bool {
+        self.genwatch
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .is_some_and(|flag| !flag.load(Ordering::Relaxed))
+    }
+
+    fn set_genwatch(&self, flag: Option<Arc<AtomicBool>>) {
+        *self.genwatch.lock().unwrap_or_else(|e| e.into_inner()) = flag;
+    }
+
+    fn clear_genwatch(&self, flag: &Arc<AtomicBool>) {
+        let mut guard = self.genwatch.lock().unwrap_or_else(|e| e.into_inner());
+        if guard.as_ref().is_some_and(|cur| Arc::ptr_eq(cur, flag)) {
+            *guard = None;
+        }
+    }
+
+    fn take_genwatch(&self) -> Option<Arc<AtomicBool>> {
+        self.genwatch
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .take()
@@ -1130,6 +1160,239 @@ fn prepare_zero_copy_configs(paths: &Paths, gen: &Path, plugins: &[String]) -> R
     Ok(())
 }
 
+/// Poll interval for the zero-copy input watcher: only a handful of metadata
+/// checks per tick (no plugin sources are scanned).
+const ZERO_COPY_WATCH_POLL: Duration = Duration::from_millis(250);
+/// Quiet window after an input change before devgen runs, so editors that
+/// touch several files in a row (or write temp file + rename) produce one
+/// regeneration.
+const ZERO_COPY_WATCH_DEBOUNCE: Duration = Duration::from_millis(250);
+
+/// Generation inputs outside air's Go/SQL watch: plugin manifest metadata,
+/// plugin route tables + admin locale fragments, and the host files devgen
+/// patches. Host page-map/registry/locales are included because Vite resolves
+/// their generated copies in the gen dir, so editing the checkout copies only
+/// takes effect after devgen republishes them.
+fn zero_copy_watch_inputs(system_dir: &Path, repos: &[(String, PathBuf)]) -> Vec<PathBuf> {
+    let admin_src = system_dir.join("admin").join("src");
+    let host_locale = system_dir
+        .join("server")
+        .join("internal")
+        .join("pkg")
+        .join("i18n")
+        .join("locale");
+    let mut inputs = vec![
+        admin_src.join("router").join("page-map.tsx"),
+        admin_src.join("plugins").join("registry.tsx"),
+        admin_src.join("locales").join("zh.json"),
+        admin_src.join("locales").join("en.json"),
+        host_locale.join("zh.json"),
+        host_locale.join("en.json"),
+    ];
+    for (_, dir) in repos {
+        inputs.push(dir.join("manifest.json"));
+        inputs.push(dir.join("admin").join("page-map.json"));
+        inputs.push(dir.join("admin").join("locales").join("zh.json"));
+        inputs.push(dir.join("admin").join("locales").join("en.json"));
+    }
+    inputs
+}
+
+/// Generated files that feed the Go build (embedded locale packs, plugin
+/// registration, overlay list). When one of these changes, air has no reason
+/// to rebuild on its own, so the watcher restarts the backend services.
+fn zero_copy_server_outputs(gen: &Path) -> Vec<PathBuf> {
+    vec![
+        gen.join("server").join("i18n").join("zh.json"),
+        gen.join("server").join("i18n").join("en.json"),
+        gen.join("server")
+            .join("plugins")
+            .join("all")
+            .join("all.go"),
+        gen.join("overlay.json"),
+    ]
+}
+
+/// Metadata fingerprint per file: `None` when absent, otherwise modified time
+/// (nanoseconds) + size. Generation inputs are few and tiny, so metadata
+/// checks are enough to detect edits without hashing file contents.
+fn file_stamps(files: &[PathBuf]) -> Vec<Option<(u128, u64)>> {
+    files
+        .iter()
+        .map(|path| -> Option<(u128, u64)> {
+            let meta = fs::metadata(path).ok()?;
+            let modified = meta.modified().ok()?;
+            let nanos = modified
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            Some((nanos, meta.len()))
+        })
+        .collect()
+}
+
+/// Watch the non-Go generation inputs in zero-copy mode and rerun
+/// `dzb devgen` when they change, so manifest.json / page-map.json /
+/// admin locales land in the gen dir without pressing refresh. When the
+/// regenerated server-side outputs change, restart the Go services so the
+/// embedded locale packs pick up the new plugin metadata.
+fn start_zero_copy_watch(rt: &Runtime, paths: &Paths, plugins: &[String]) -> Result<(), String> {
+    if rt.genwatch_active() {
+        return Ok(());
+    }
+    let repos = zero_copy_repo_dirs(paths, plugins)?;
+    if repos.is_empty() {
+        return Ok(());
+    }
+    let dzb = paths.build.join("bin").join(dzb_exe_name());
+    if !dzb.is_file() {
+        return Err(format!("{} not found", dzb.display()));
+    }
+    let system_dir = paths.root.join("system");
+    let gen = gen_dir(paths, plugins);
+    let inputs = zero_copy_watch_inputs(&system_dir, &repos);
+    let outputs = zero_copy_server_outputs(&gen);
+    let args = devgen_args(&system_dir, &gen, &repos);
+    let env = base_env();
+    let stop = Arc::new(AtomicBool::new(false));
+    rt.set_genwatch(Some(stop.clone()));
+    let rt_thread = rt.clone();
+    let paths_thread = paths.clone();
+    thread::spawn(move || {
+        let mut input_sig = file_stamps(&inputs);
+        let mut server_sig = file_stamps(&outputs);
+        let mut deadline: Option<Instant> = None;
+        while !stop.load(Ordering::Relaxed) {
+            thread::sleep(ZERO_COPY_WATCH_POLL);
+            if stop.load(Ordering::Relaxed) {
+                break;
+            }
+            let sig = file_stamps(&inputs);
+            if sig != input_sig {
+                input_sig = sig;
+                deadline = Some(Instant::now() + ZERO_COPY_WATCH_DEBOUNCE);
+                continue;
+            }
+            let Some(due) = deadline else { continue };
+            if Instant::now() < due {
+                continue;
+            }
+            deadline = None;
+            match make_cmd(&dzb, &args, &paths_thread.build, &env).output() {
+                Ok(out) if out.status.success() => {
+                    let next_server = file_stamps(&outputs);
+                    let server_changed = next_server != server_sig;
+                    server_sig = next_server;
+                    input_sig = file_stamps(&inputs);
+                    if !rt_thread.zero_copy() {
+                        break;
+                    }
+                    let stdout = decode_output(&out.stdout);
+                    let summary = stdout
+                        .lines()
+                        .rev()
+                        .find(|line| !line.trim().is_empty())
+                        .map(str::trim)
+                        .unwrap_or("");
+                    if summary.is_empty() {
+                        rt_thread.log(Tab::Console, "==> zero-copy: regenerated host files");
+                    } else {
+                        rt_thread.log(Tab::Console, format!("==> zero-copy: {summary}"));
+                    }
+                    if server_changed {
+                        rt_thread.log(
+                            Tab::Console,
+                            "==> zero-copy: server-side generated inputs changed, restarting backend",
+                        );
+                        restart_zero_copy_backend(&rt_thread, &paths_thread);
+                    }
+                }
+                Ok(out) => {
+                    let stderr = decode_output(&out.stderr);
+                    let stdout = decode_output(&out.stdout);
+                    let detail = if stderr.trim().is_empty() {
+                        stdout.trim().to_string()
+                    } else {
+                        stderr.trim().to_string()
+                    };
+                    rt_thread.log(
+                        Tab::Console,
+                        format!("xx zero-copy: devgen failed: {detail}"),
+                    );
+                }
+                Err(e) => {
+                    rt_thread.log(
+                        Tab::Console,
+                        format!("xx zero-copy: run devgen failed: {e}"),
+                    );
+                }
+            }
+        }
+        rt_thread.clear_genwatch(&stop);
+    });
+    Ok(())
+}
+
+/// Signal the zero-copy input watcher to stop.
+fn stop_zero_copy_watch(rt: &Runtime) -> bool {
+    if let Some(flag) = rt.take_genwatch() {
+        flag.store(true, Ordering::Relaxed);
+        true
+    } else {
+        false
+    }
+}
+
+/// Restart the Go services after the watcher republished server-side generated
+/// inputs (embedded locale packs). Both services run under air, so killing the
+/// air tree and spawning a fresh instance makes air rerun `dzb devbuild` with
+/// the refreshed gen files.
+fn restart_zero_copy_backend(rt: &Runtime, paths: &Paths) {
+    let env = base_env();
+    for name in ["admin-api", "jobs-runner"] {
+        if !rt.service_running(name) {
+            continue;
+        }
+        log_service(
+            rt,
+            name,
+            format!("==> restarting {name}: generated server inputs changed"),
+        );
+        kill_tracked(rt, &[name]);
+        let extra = rt.take_pids(name);
+        if !procs::kill_service(name, &extra, &env) {
+            let args = vec!["/IM".to_string(), format!("{name}.exe"), "/F".to_string()];
+            let _ = make_cmd("taskkill", &args, &paths.build, &env).output();
+        }
+        let port = procs::service_port(name).unwrap_or(0);
+        for _ in 0..50 {
+            if port == 0 || !port_open(port) {
+                break;
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        // Let the monitor tick publish the released port, since
+        // start_single_service treats a cached live port as already running.
+        for _ in 0..20 {
+            if !rt.service_port_alive(name) {
+                break;
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        if rt.service_port_alive(name) {
+            log_service(
+                rt,
+                name,
+                format!("xx restart {name}: port still alive after stop, not starting"),
+            );
+            continue;
+        }
+        if let Err(e) = start_single_service(rt, paths, name) {
+            log_service(rt, name, format!("xx restart {name} failed: {e}"));
+        }
+    }
+}
+
 /// Source trees mirrored into staging: every selected external plugin repo.
 fn start_stack(rt: &Runtime, paths: &Paths, sel: &Selection) -> Result<(), String> {
     let env: Vec<(&str, String)> = base_env();
@@ -1142,6 +1405,7 @@ fn start_stack(rt: &Runtime, paths: &Paths, sel: &Selection) -> Result<(), Strin
     let plugins = &sel.plugins;
     rt.set_sync_plugins(plugins.clone());
     rt.set_zero_copy(false);
+    stop_zero_copy_watch(rt);
 
     let external = external_plugins(plugins);
     let system_dir = paths.root.join("system");
@@ -1177,6 +1441,12 @@ fn start_stack(rt: &Runtime, paths: &Paths, sel: &Selection) -> Result<(), Strin
                     zero_copy_gen = Some(gen);
                     rt.set_zero_copy(true);
                     config::set_last_deploy_mode(paths, Some("zero-copy"));
+                    if let Err(e) = start_zero_copy_watch(rt, paths, plugins) {
+                        rt.log(
+                            Tab::Global,
+                            format!("xx zero-copy input watcher unavailable: {e}"),
+                        );
+                    }
                 }
                 Err(reason) => {
                     rt.log(
@@ -1418,6 +1688,7 @@ fn stop_stack(rt: &Runtime, paths: &Paths) -> Result<(), String> {
     }
     kill_tracked(rt, &SERVICE_NAMES);
     stop_file_sync(rt);
+    stop_zero_copy_watch(rt);
     stop_sweep(paths, &env);
     rt.clear_pids();
 
@@ -1458,6 +1729,7 @@ pub fn start_async(rt: Runtime, paths: Paths, sel: Selection) {
         if let Err(e) = start_stack(&rt, &paths, &sel) {
             rt.log(Tab::Global, format!("xx start failed: {e}"));
             kill_tracked(&rt, &SERVICE_NAMES);
+            stop_zero_copy_watch(&rt);
             rt.set_zero_copy(false);
             config::set_last_deploy_mode(&paths, None);
             rt.refresh_ready(pg, redis);
@@ -2169,6 +2441,85 @@ mod tests {
             assert!(!token.contains(' '), "cmd token contains a space: {token}");
         }
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn zero_copy_watch_inputs_cover_manifest_page_map_and_locales() {
+        let system = PathBuf::from("C:/repo/system");
+        let repos = vec![
+            ("member".to_string(), PathBuf::from("C:/repo/member")),
+            ("notice".to_string(), PathBuf::from("C:/repo/notice")),
+        ];
+        let inputs = zero_copy_watch_inputs(&system, &repos);
+        let has = |p: PathBuf| inputs.iter().any(|item| item == &p);
+        assert!(has(system.join("admin").join("src").join("router").join("page-map.tsx")));
+        assert!(has(system.join("admin").join("src").join("plugins").join("registry.tsx")));
+        assert!(has(system.join("admin").join("src").join("locales").join("zh.json")));
+        assert!(has(system.join("admin").join("src").join("locales").join("en.json")));
+        assert!(has(
+            system
+                .join("server")
+                .join("internal")
+                .join("pkg")
+                .join("i18n")
+                .join("locale")
+                .join("zh.json")
+        ));
+        assert!(has(
+            system
+                .join("server")
+                .join("internal")
+                .join("pkg")
+                .join("i18n")
+                .join("locale")
+                .join("en.json")
+        ));
+        for id in ["member", "notice"] {
+            let base = PathBuf::from("C:/repo").join(id);
+            assert!(has(base.join("manifest.json")));
+            assert!(has(base.join("admin").join("page-map.json")));
+            assert!(has(base.join("admin").join("locales").join("zh.json")));
+            assert!(has(base.join("admin").join("locales").join("en.json")));
+        }
+        assert_eq!(inputs.len(), 6 + repos.len() * 4);
+    }
+
+    #[test]
+    fn file_stamps_detect_edits_and_missing_files() {
+        let base = std::env::temp_dir().join(format!("dev-gui-stamps-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        let file = base.join("manifest.json");
+        let missing = base.join("page-map.json");
+        let files = vec![file.clone(), missing];
+        let before = file_stamps(&files);
+        assert!(before[0].is_none());
+        assert!(before[1].is_none());
+        fs::write(&file, "{\"id\":\"member\"}").unwrap();
+        let created = file_stamps(&files);
+        assert!(created[0].is_some());
+        assert_ne!(before, created);
+        fs::write(&file, "{\"id\":\"member\",\"name\":\"Member\"}").unwrap();
+        let edited = file_stamps(&files);
+        assert_ne!(created, edited);
+        assert_eq!(edited, file_stamps(&files));
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn zero_copy_server_outputs_track_embedded_and_overlay_files() {
+        let gen = PathBuf::from("C:/repo/build/bin/dev-gui/state/.gen/0123456789abcdef");
+        let outputs = zero_copy_server_outputs(&gen);
+        assert!(outputs
+            .iter()
+            .any(|p| p.ends_with(Path::new("server/i18n/zh.json"))));
+        assert!(outputs
+            .iter()
+            .any(|p| p.ends_with(Path::new("server/i18n/en.json"))));
+        assert!(outputs
+            .iter()
+            .any(|p| p.ends_with(Path::new("server/plugins/all/all.go"))));
+        assert!(outputs.iter().any(|p| p == &gen.join("overlay.json")));
     }
 
     #[test]
