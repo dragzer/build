@@ -98,7 +98,7 @@ run_checks() {
   check_http "admin-api: GET" "$API_URL/api/ready" admin-api "http://127.0.0.1:5280/api/ready"
   check_http "admin-web: GET" "$WEB_URL/healthz" admin-web "http://127.0.0.1/healthz"
 
-  if compose exec -T jobs-runner wget -q -O - http://127.0.0.1:8890/api/ready >/dev/null 2>&1; then
+  if compose exec -T jobs-runner wget -q -O - http://127.0.0.1:5890/api/ready >/dev/null 2>&1; then
     pass "jobs-runner: GET /api/ready"
   else
     fail "jobs-runner: /api/ready failed"

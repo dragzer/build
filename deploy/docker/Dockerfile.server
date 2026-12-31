@@ -35,5 +35,5 @@ COPY .build-assets/deploy/config/server/ /app/etc/
 RUN mkdir -p /app/data/uploads && chown -R app:app /app
 
 USER app
-EXPOSE 5280 8890
+EXPOSE 5280 5890
 CMD ["/app/admin-api", "-f", "/app/etc/admin-api.yaml"]

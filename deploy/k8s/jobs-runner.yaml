@@ -4,7 +4,7 @@
 # embedded in the binary is present in schema_migration (applied by admin-api
 # or deploy/scripts/migrate.sh --prod).
 # Several replicas drain the queue together (scheduler leader is elected).
-# Prometheus scrapes /api/metrics on port 8890.
+# Prometheus scrapes /api/metrics on port 5890.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -30,7 +30,7 @@ spec:
       annotations:
         prometheus.io/scrape: "true"
         prometheus.io/path: /api/metrics
-        prometheus.io/port: "8890"
+        prometheus.io/port: "5890"
     spec:
       # Graceful shutdown: Asynq.ShutdownTimeoutSeconds is 300 in jobs-runner.yaml.
       terminationGracePeriodSeconds: 330
@@ -44,7 +44,7 @@ spec:
           command: ["/app/jobs-runner", "-f", "/app/etc/jobs-runner.yaml"]
           ports:
             - name: http
-              containerPort: 8890
+              containerPort: 5890
           envFrom:
             - configMapRef:
                 name: dragz-app-env
@@ -91,5 +91,5 @@ spec:
   ports:
     - name: http
       protocol: TCP
-      port: 8890
+      port: 5890
       targetPort: http

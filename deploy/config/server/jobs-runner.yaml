@@ -5,7 +5,7 @@
 # conf.UseEnv(); deploy/compose/compose.yaml supplies the values.
 Name: jobs-runner
 Host: 0.0.0.0
-Port: 8890
+Port: 5890
 
 # false in production: startup rejects the development default secrets.
 AllowDevSecrets: ${ALLOW_DEV_SECRETS}

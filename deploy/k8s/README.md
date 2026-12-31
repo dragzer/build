@@ -16,7 +16,7 @@
 | `configmap.yaml` | 非敏感环境变量（`ALLOW_DEV_SECRETS=false`、`COOKIE_*`、`REDIS_ADDR` 等） |
 | `secret.example.yaml` | 复制为 `secret.yaml`（已 gitignore）并替换 `CHANGE_ME` |
 | `admin-api.yaml` | Deployment（单副本、Recreate）+ Service 5280 |
-| `jobs-runner.yaml` | Deployment（2 副本、滚动更新、优雅停机 330s，就绪探针校验迁移台账）+ Service 8890 |
+| `jobs-runner.yaml` | Deployment（2 副本、滚动更新、优雅停机 330s，就绪探针校验迁移台账）+ Service 5890 |
 | `admin-web.yaml` | Deployment + Service 80（只托管 SPA 与 `/healthz`） |
 | `tls.yaml` | cert-manager `ClusterIssuer letsencrypt-prod` + `Certificate dragz-tls` |
 | `ingress.yaml` | Traefik：`/` → admin-web，`/api` → admin-api |
