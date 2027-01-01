@@ -41,7 +41,7 @@ new tag (`uses: dragzer/build/.github/workflows/plugin-ci.yml@vX.Y.Z` plus
 `build_version: vX.Y.Z`) and their `deploy/run.sh` default `DRAGZ_BUILD_REF`.
 The next `Integration` run's `Upgrade` job uses the previous release tag's
 `release.lock.json` (`workflow_dispatch` input `previous_release`, default
-`v0.1.3`) to prove in-place database upgrades.
+`v0.2.0`) to prove in-place database upgrades.
 
 The lock file is a build **input**: release builds never rewrite it. OpenAPI
 baselines are updated only via reviewed pull requests (see

@@ -58,7 +58,7 @@ merging. Release tags (`v*`) are pushed from `main` only after the full
    automatically, so no extra docs PR is needed.
 7. Update the `previous_release` default in `Integration` (or pass it on
    dispatch) once the new release becomes the upgrade baseline. The default is
-   `v0.1.4`; `v0.1.3` remains reachable by dispatching with an explicit input.
+   `v0.2.0`; pass `previous_release` explicitly on `workflow_dispatch` to test an older tag (that tag must exist).
 
 ## Stage-4 smoke coverage
 

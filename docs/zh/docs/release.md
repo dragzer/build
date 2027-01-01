@@ -13,6 +13,6 @@
    - 从已校验通过的 `website/openapi/<edition>.json` 与 `website/openapi/core.json` 复制发布产物 `openapi-<edition>.json` 与 `openapi-core.json`；
    - 运行 `bundle/release.sh` 生成 `release.json`（BOM，包含插件 ref、依赖哈希与镜像列表）、`sbom.spdx.json` 和 `release-SHA256SUMS`（覆盖 BOM、SBOM 与 OpenAPI 文件），然后发布 GitHub Release。发布包特意携带两个校验文件：`SHA256SUMS` 覆盖 CLI 二进制与 `deploy-bundle.tar.gz`（由 `plugin-ci.yml` 下载），`release-SHA256SUMS` 覆盖 BOM/SBOM/OpenAPI 产物。
 
-打完发布 tag 后，将插件仓库的可复用工作流升级到新 tag（`uses: dragzer/build/.github/workflows/plugin-ci.yml@vX.Y.Z` 以及 `build_version: vX.Y.Z`），并更新其 `deploy/run.sh` 中默认的 `DRAGZ_BUILD_REF`。下一次 `Integration` 的 `Upgrade` 任务会使用上一个发布 tag 的 `release.lock.json`（`workflow_dispatch` 输入 `previous_release`，默认 `v0.1.3`）来验证数据库原地升级。
+打完发布 tag 后，将插件仓库的可复用工作流升级到新 tag（`uses: dragzer/build/.github/workflows/plugin-ci.yml@vX.Y.Z` 以及 `build_version: vX.Y.Z`），并更新其 `deploy/run.sh` 中默认的 `DRAGZ_BUILD_REF`。下一次 `Integration` 的 `Upgrade` 任务会使用上一个发布 tag 的 `release.lock.json`（`workflow_dispatch` 输入 `previous_release`，默认 `v0.2.0`）来验证数据库原地升级。
 
 锁文件是构建的**输入**：发布构建绝不改写它。OpenAPI 基线仅通过经过评审的拉取请求更新（见 `docs/golden-sop.md`）。

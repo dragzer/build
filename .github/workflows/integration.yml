@@ -18,7 +18,7 @@ on:
       previous_release:
         description: previous build release tag whose release.lock.json provides the old system commit for upgrade smoke
         required: false
-        default: v0.1.4
+        default: v0.2.0
         type: string
 
 permissions:
@@ -206,7 +206,7 @@ jobs:
     name: Upgrade (previous release DB -> current)
     runs-on: ubuntu-latest
     env:
-      PREVIOUS_RELEASE: ${{ inputs.previous_release || 'v0.1.4' }}
+      PREVIOUS_RELEASE: ${{ inputs.previous_release || 'v0.2.0' }}
     steps:
       - name: Checkout build
         uses: actions/checkout@v4
