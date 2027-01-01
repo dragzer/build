@@ -26,6 +26,21 @@ func (m *MultiFlag) Set(v string) error {
 	return nil
 }
 
+// CommaList is a repeatable flag whose values may also be comma-separated
+// lists: "--x a,b --x c" yields [a b c].
+type CommaList []string
+
+func (l *CommaList) String() string { return strings.Join(*l, ",") }
+
+func (l *CommaList) Set(v string) error {
+	for _, item := range strings.Split(v, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			*l = append(*l, item)
+		}
+	}
+	return nil
+}
+
 // ParseKeyValues turns "key=value" items into a map, rejecting empty or
 // malformed entries.
 func ParseKeyValues(items []string) (map[string]string, error) {

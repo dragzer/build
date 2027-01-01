@@ -18,8 +18,8 @@ func newStack(plugins []string, noMigrate bool) (*dev.Stack, error) {
 
 func devRunUp(args []string) error {
 	fs := clikit.NewFlagSet("up")
-	plugins := clikit.MultiFlag{}
-	fs.Var(&plugins, "plugin", "plugin id to include (repeatable)")
+	plugins := clikit.CommaList{}
+	fs.Var(&plugins, "plugin", "plugin id(s), repeatable or comma-separated")
 	noMigrate := fs.Bool("no-migrate", false, "skip migrations")
 	foreground := fs.Bool("foreground", false, "stream all logs after starting")
 	if err := fs.Parse(args); err != nil {

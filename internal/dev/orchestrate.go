@@ -54,12 +54,21 @@ func NewStack(explicitPlugins []string, noMigrate bool, out io.Writer) (*Stack, 
 		known[strings.ToLower(id)] = true
 	}
 	var valid []string
+	var unknown []string
 	for _, id := range plugins {
 		if known[strings.ToLower(id)] {
 			valid = append(valid, id)
 		} else if IsRequiredPlugin(id) {
 			valid = append(valid, id)
+		} else {
+			unknown = append(unknown, id)
 		}
+	}
+	if len(unknown) > 0 && len(explicitPlugins) > 0 {
+		// With an explicit selection, a dropped id is almost certainly a
+		// typo: surface it instead of silently running with fewer plugins.
+		fmt.Fprintf(out, "  !! unknown plugin(s) skipped (no local checkout discovered): %s\n",
+			strings.Join(unknown, ", "))
 	}
 	stack := &Stack{
 		Paths:     paths,
