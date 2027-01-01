@@ -89,7 +89,7 @@ bash deploy/scripts/rollback.sh                     # 回滚到上一次 --prod 
 
 ```bash
 dev up                        # 默认启动全部服务（admin-api/jobs-runner/admin-web；不碰 infra，postgres 未起或配置未渲染会报错并提示 up infra）
-dev up all                    # infra + 迁移 + 渲染配置 + 全部服务（--plugins a,b / --no-migrate）
+dev up all                    # infra + 迁移 + 渲染配置 + 全部服务（--plugin a,b / --no-migrate）
 dev up infra                  # 只起 postgres/redis + 迁移（不起服务）
 dev up pg                     # 只确保 postgres（up redis 同理）
 dev up admin-api              # 只起单个服务
@@ -100,7 +100,7 @@ dev pg restart                # 单独重启 postgres：pg|redis install|init|st
 dev                           # 交互面板（TTY 下进入 TUI）
 ```
 
-- **插件装配（zero-copy）**：devgen 生成阶段把 `system` 与勾选插件（`--plugins a,b`，持久化在 `.dev/app.conf`）生成到 `.dev/state/.gen/<16位hex>/`（规范化插件列表的 FNV-1a 哈希）；air 的重建通过 `dzb devbuild` 完成，每次重建前自动刷新生成树。host 配置渲染为 `system/server/.dev-local/{admin-api,jobs-runner}.yaml`（DSN 指向 `127.0.0.1:${DB_PORT}` / `127.0.0.1:${REDIS_PORT}`）；Vite 经 `DEV_VITE_PLUGIN`/`DEV_VITE_CONFIG` 读取生成的 page-map/registry/locales 与插件页面目录。
+- **插件装配（zero-copy）**：devgen 生成阶段把 `system` 与选中的插件（默认全部已发现插件，可用 `--plugin a,b` 指定且不持久化）生成到 `.dev/state/.gen/<16位hex>/`（规范化插件列表的 FNV-1a 哈希）；air 的重建通过 `dzb devbuild` 完成，每次重建前自动刷新生成树。host 配置渲染为 `system/server/.dev-local/{admin-api,jobs-runner}.yaml`（DSN 指向 `127.0.0.1:${DB_PORT}` / `127.0.0.1:${REDIS_PORT}`）；Vite 经 `DEV_VITE_PLUGIN`/`DEV_VITE_CONFIG` 读取生成的 page-map/registry/locales 与插件页面目录。
 - **迁移**：与生产 `migrate.sh` 同一台账（`schema_migration`，checksum = 文件 sha256），已应用文件被改动会报漂移；`dev pg reset --yes` 重建库并全量迁移。
 - **数据管理**：`pg backup/import/reset`、`redis backup/import/reset`（破坏性操作需 `--yes`，备份落在 `.dev/backups/pg/`）。
 - **前提**：docker 可用；`go`、`air`（`go install github.com/air-verse/air@v1.61.7`）、`node`/`pnpm` 在 PATH 中；缺失时启动报错并给出一行安装提示（不做自动安装）。

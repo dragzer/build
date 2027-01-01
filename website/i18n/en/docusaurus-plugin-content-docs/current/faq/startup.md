@@ -52,7 +52,7 @@ The `schema_migration` ledger records the **SHA-256** checksum (`core_migrate.go
 ### solve
 
 - **Formal practice (production/sharing environment)**: Restore the original file to the original byte content, write the new DDL/data changes into a **new number** file (such as `003_xxx.sql`), and the naming conforms to `NNN_snake_name.sql` and the three-digit prefix is ​​not repeated.
-- **Purely local one-time development library**: When it is confirmed that the data can be discarded, execute `dev down infra `dev down infra && docker volume rm dragz-verify_postgres-data dragz-verify_redis-data && dev up infra``dev down infra && docker volume rm dragz-verify_postgres-data dragz-verify_redis-data && dev up infra` docker volume rm dragz-verify_postgres-data dragz-verify_redis-data `dev down infra && docker volume rm dragz-verify_postgres-data dragz-verify_redis-data && dev up infra``dev down infra && docker volume rm dragz-verify_postgres-data dragz-verify_redis-data && dev up infra` dev up infra` to clear the data volume and then re-initialize the new library by Docker.
+- **Purely local one-time development library**: When it is confirmed that the data can be discarded, run `dev pg reset --yes` to rebuild the database and re-run all migrations (or `dev down all && docker volume rm dragz-verify_postgres-data dragz-verify_redis-data && dev up all` to clear the data volume and re-initialize the new library by Docker).
 
 Plugin migration report `migration checksum mismatch: plugin=...` Same reason: Do not change the applied plugin migration SQL, add a `plugin.Migration` file with a larger version number. See [Database migration mechanism](/database/migration) for details.
 
@@ -120,8 +120,8 @@ Check the container log to locate the specific failure stage:
 
 ```bash
 # Local development (host process)
-tail -n 100 .runlogs/admin-api.host.log
-tail -n 100 .runlogs/jobs-runner.host.log
+dev logs --tail 100 admin-api
+dev logs --tail 100 jobs-runner   # logs live under build/.dev/logs/
 # Container deployment (deployment stack of dragzer/build)
 docker logs --tail=100 dragz-admin-api-1
 ```

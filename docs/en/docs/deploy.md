@@ -89,7 +89,7 @@ Common commands:
 
 ```bash
 dev up                        # default: start all services (infra never touched; errors with an `up infra` hint when postgres is down or configs are missing)
-dev up all                    # infra + migrations + rendered configs + all services (--plugins a,b / --no-migrate)
+dev up all                    # infra + migrations + rendered configs + all services (--plugin a,b / --no-migrate)
 dev up infra                  # postgres/redis + migrations only (no services)
 dev up pg                     # ensure postgres only (up redis likewise)
 dev up admin-api              # start a single service
@@ -100,7 +100,7 @@ dev pg restart                # restart postgres alone: pg|redis install|init|st
 dev                           # interactive panel (TUI when stdout is a terminal)
 ```
 
-- **Zero-copy assembly**: the devgen stage generates `system` plus the checked plugins (`--plugins a,b`, persisted in `.dev/app.conf`) into `.dev/state/.gen/<16-hex>/` (FNV-1a hash of the canonical plugin list); air rebuilds run `dzb devbuild`, which refreshes the generated tree before each build. Host configs are rendered to `system/server/.dev-local/{admin-api,jobs-runner}.yaml` (DSNs point at `127.0.0.1:${DB_PORT}` / `127.0.0.1:${REDIS_PORT}`); Vite reads the generated page-map/registry/locales and plugin page dirs via `DEV_VITE_PLUGIN`/`DEV_VITE_CONFIG`.
+- **Zero-copy assembly**: the devgen stage generates `system` plus the selected plugins (all discovered plugins by default; `--plugin a,b` narrows the list and is not persisted) into `.dev/state/.gen/<16-hex>/` (FNV-1a hash of the canonical plugin list); air rebuilds run `dzb devbuild`, which refreshes the generated tree before each build. Host configs are rendered to `system/server/.dev-local/{admin-api,jobs-runner}.yaml` (DSNs point at `127.0.0.1:${DB_PORT}` / `127.0.0.1:${REDIS_PORT}`); Vite reads the generated page-map/registry/locales and plugin page dirs via `DEV_VITE_PLUGIN`/`DEV_VITE_CONFIG`.
 - **Migrations**: same `schema_migration` ledger as production `migrate.sh` (checksum = file sha256); editing an applied file is reported as drift; `dev pg reset --yes` recreates the database and re-applies everything.
 - **Data management**: `pg backup/import/reset`, `redis backup/import/reset` (destructive operations require `--yes`; backups land in `.dev/backups/pg/`).
 - **Prerequisites**: docker available; `go`, `air` (`go install github.com/air-verse/air@v1.61.7`), `node`/`pnpm` on PATH; missing tools fail the start with a one-line install hint (no auto-install).

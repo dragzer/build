@@ -2,50 +2,51 @@
 
 This chapter takes you up and running dragz in **10 minutes**. This warehouse provides two operating modes for **local development** (for production full-stack image and deployment, please see [Docker Compose full stack deployment](/deploy/docker), and its assets are located in the `dragzer/build` warehouse):
 
-- **Method 1 (recommended experience)**: `dev up` starts the local infrastructure containers and compiles/starts the backend (air) and frontend (Vite) on the host.
+- **Method 1 (recommended experience)**: `dev up all` starts the local infrastructure containers, runs migrations and compiles/starts the backend (air) and frontend (Vite) on the host; use plain `dev up` afterwards.
 - **Method 2 (closest to secondary development)**: Docker only runs PostgreSQL + Redis. The backend uses `go run` and the frontend uses Vite to run on the host. The code changes will take effect immediately.
 
 ## 1. Environmental requirements
 
 | scene | Environmental requirements |
 | --- | --- |
-| Local infrastructure (PostgreSQL + Redis) | Docker Engine + Compose v2 + Bash on Linux; **Windows must execute within WSL2**, does not support running scripts in Git Bash, nor does it support macOS |
-| Local source code development (backend) | The above infrastructure environment + Go toolchain (`go.mod` declares `go 1.26.0`); recommended also within Linux / WSL2 |
+| Local infrastructure (PostgreSQL + Redis) | Docker Engine + Compose v2; on Windows `dev` automatically picks the Docker Desktop named pipe or the docker engine inside WSL (see `dev docker`) |
+| Local source code development (backend) | The above infrastructure environment + Go toolchain (`go.mod` declares `go 1.26.0`) + `air` |
 | Local source code development (front-end) | Node.js (meets Vite 8 requirements) + `pnpm`; running Vite natively on Windows can work with `dev up admin-web` |
 
 :::warning A must-read for Windows users
-`dev` needs Docker on PATH plus go/node/pnpm/air. On Windows it auto-selects the docker backend (Docker Desktop named pipe or the docker engine inside WSL through the loopback relay — see `dev docker`), while go/node/pnpm/air run natively on Windows.
+`dev` needs Docker plus go/node/pnpm/air on PATH. On Windows services and hot reload run natively, while the postgres/redis containers use an automatically selected docker backend (Docker Desktop named pipe or the docker engine inside WSL; `dev docker` shows or switches it).
 :::
 
 ## 2. Method 1: one command with `dev`
 
-Execute in the warehouse root directory:
+First build the `dev` CLI from the sibling `build` checkout (`go build -o bin/dev ./cmd/dev`), then run:
 
 ```bash
-# Pull up local infrastructure container (postgres + redis only)
-dev up infra
+# First run: pull up postgres/redis + run migrations + render configs + start all services
+dev up all
 
-# Compile and start admin-api and jobs-runner (output to .runlogs/, including health check)
+# Daily: start services only (admin-api / jobs-runner / admin-web; infra untouched)
 dev up
 
-# Start the front-end Vite development server (5279)
+# Start a single service (e.g. the front-end Vite dev server on 5279)
 dev up admin-web
 ```
 
 Verify status and logs after startup:
 
 ```bash
-dev help           # View backend script usage
+dev status               # Infrastructure and service state
 curl --noproxy '*' -s http://127.0.0.1:5280/api/ready
-tail -f .runlogs/admin-api.host.log         # Backend log
+dev logs -f admin-api    # Backend log (written under .dev/logs/)
 ```
 
 Stop and reset:
 
 ```bash
-dev down infra             # Stop infrastructure containers, retain data volumes
-# Clear database and rebuild: stop and delete the data volume and then restart it
-dev down infra && docker volume rm dragz-verify_postgres-data dragz-verify_redis-data && dev up infra
+dev down                         # Stop all services; infra stays up
+dev down all                     # Stop services and infra (data volumes kept)
+# Clear database and rebuild: reset the database and re-run all migrations
+dev pg reset --yes
 ```
 
 ### Access address after startup
