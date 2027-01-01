@@ -129,7 +129,8 @@ wait_ready
 # previous release was started with ALLOW_DEV_SECRETS=false, its bootstrap
 # rotates Dragz123 to Bootstrap.AdminPassword — pass that via
 # SMOKE_INITIAL_PASSWORD in that case.
-TOKEN="$(unlock_admin "${SMOKE_INITIAL_PASSWORD:-Dragz123}")"
+ADMIN_PASSWORD="${SMOKE_INITIAL_PASSWORD:-Dragz123}"
+TOKEN="$(unlock_admin "$ADMIN_PASSWORD")"
 log "previous release: enabling plugins and seeding data"
 enable_plugin "$TOKEN" notice
 enable_plugin "$TOKEN" member
@@ -156,7 +157,7 @@ use_label new
 compose up -d --no-build --force-recreate admin-api jobs-runner >/dev/null
 wait_ready
 
-TOKEN="$(unlock_admin "$SMOKE_PASSWORD")"
+TOKEN="$(unlock_admin "$ADMIN_PASSWORD")"
 PLUGINS_NEW="$(plugin_ids "$TOKEN")"
 assert_contains_csv "$PLUGINS_NEW" notice "upgraded plugin list"
 assert_contains_csv "$PLUGINS_NEW" member "upgraded plugin list"

@@ -139,7 +139,7 @@ log "switching to core edition (same database)"
 compose stop admin-api jobs-runner >/dev/null
 use_edition core
 start_backend "$CORE_WS"
-TOKEN="$(unlock_admin "$SMOKE_PASSWORD")"
+TOKEN="$(unlock_admin 'Dragz123')"
 
 PLUGINS_CORE="$(plugin_ids "$TOKEN")"
 assert_eq system "$PLUGINS_CORE" "core plugin list"
@@ -163,7 +163,7 @@ log "switching back to full edition (same database)"
 compose stop admin-api jobs-runner >/dev/null
 use_edition full
 start_backend "$FULL_WS"
-TOKEN="$(unlock_admin "$SMOKE_PASSWORD")"
+TOKEN="$(unlock_admin 'Dragz123')"
 
 PLUGINS_BACK="$(plugin_ids "$TOKEN")"
 assert_contains_csv "$PLUGINS_BACK" notice "full-restored plugin list"
