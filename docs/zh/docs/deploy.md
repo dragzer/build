@@ -85,19 +85,35 @@ bash deploy/scripts/rollback.sh                     # 回滚到上一次 --prod 
 
 - **local**：一切跑在当前宿主机——postgres/redis 用 Docker（Linux/WSL 用 docker engine；Windows 自动选择 Docker Desktop 命名管道或 WSL 内引擎，见下文），Go 服务由 air 热重载（`.go`/`.sql` 改动 3–5 秒重编译重启），Vite 提供 admin 热更新；`admin-api` 5280、`jobs-runner` 5890、Vite 5279 并把 `/api` 代理到 5280。
 
-常用命令：
+常用命令（完整说明见 system 文档 `docs/deploy/local-dev.md` 的“`dev` 命令参考”）：
 
 ```bash
+dev                           # 交互面板（TTY 下进入 TUI：↑↓ 选择 · s 启动 · x 停止 · r 重启 · o 打开前端 · enter 刷新 · q 退出）
+dev help                      # 输出全部子命令简版用法
+
+# 启动 / 停止
 dev up                        # 默认启动全部服务（admin-api/jobs-runner/admin-web；不碰 infra，postgres 未起或配置未渲染会报错并提示 up infra）
-dev up all                    # infra + 迁移 + 渲染配置 + 全部服务（--plugin a,b / --no-migrate）
+dev up all                    # infra + 迁移 + 启用插件 + 渲染配置 + 全部服务（--plugin a,b / --no-migrate / --foreground）
 dev up infra                  # 只起 postgres/redis + 迁移（不起服务）
 dev up pg                     # 只确保 postgres（up redis 同理）
-dev up admin-api              # 只起单个服务
+dev up admin-api              # 只起单个服务（admin-api / jobs-runner / admin-web）
 dev down                      # 默认只停全部服务（infra 保持运行）
 dev down all                  # 服务 + infra 一起停（数据卷保留）
-dev status [--json]           # 状态；logs [-f]
-dev pg restart                # 单独重启 postgres：pg|redis install|init|start|restart|stop|status|migrate|backup|import|reset
-dev                           # 交互面板（TTY 下进入 TUI）
+dev down infra                # 先停服务再停 infra，并清理 system/server/.dev-local/ 渲染配置
+dev down pg                   # 只停 postgres（redis 同理）/ down admin-api 只停单个服务
+
+# 状态与日志
+dev status [--json]           # postgres/redis 与服务状态、端口、PID、插件列表；--json 输出机器可读结果
+dev logs [targets...] [-f]    # 查看日志（默认 admin-api jobs-runner admin-web，可加 pg/postgres/redis）；-f/--follow 跟踪，--tail N 取最后 N 行
+
+# 数据与基础设施
+dev pg restart                # 单独重启 postgres；pg|redis 均支持 install|init|start|restart|stop|status
+dev pg migrate [--status]     # 执行迁移 / --status 只查看已应用与待执行迁移
+dev pg backup [--out FILE]    # 备份 pg 到 build/.dev/backups/pg/（默认按时间戳命名）
+dev pg import FILE [--yes]    # 用备份覆盖当前数据库；破坏性操作非交互环境需 --yes
+dev pg reset --yes            # 删除并重建数据库后重跑全量迁移
+dev redis backup|import|reset # redis 数据操作（backup 默认写 build/.dev/backups/pg/redis-<时间戳>.rdb）
+dev docker [host|wsl|auto] [-probe]  # 查看/持久化 docker 后端；-probe 强制重新探测
 ```
 
 - **插件装配（zero-copy）**：devgen 生成阶段把 `system` 与选中的插件（默认全部已发现插件，可用 `--plugin a,b` 指定且不持久化）生成到 `.dev/state/.gen/<16位hex>/`（规范化插件列表的 FNV-1a 哈希）；air 的重建通过 `dzb devbuild` 完成，每次重建前自动刷新生成树。host 配置渲染为 `system/server/.dev-local/{admin-api,jobs-runner}.yaml`（DSN 指向 `127.0.0.1:${DB_PORT}` / `127.0.0.1:${REDIS_PORT}`）；Vite 经 `DEV_VITE_PLUGIN`/`DEV_VITE_CONFIG` 读取生成的 page-map/registry/locales 与插件页面目录。

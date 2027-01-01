@@ -85,19 +85,35 @@ The dev entrypoint is `dev` (a standalone CLI built from `cmd/dev`; the runtime 
 
 - **local**: everything runs on the current host — postgres/redis in Docker (docker engine on Linux/WSL; on Windows dev auto-selects the Docker Desktop named pipe or the WSL engine, see below), Go services hot-reloaded by air (`.go`/`.sql` edits rebuild and restart within 3-5s), Vite hot-reloads admin; admin-api listens on 5280, jobs-runner on 5890, Vite on 5279 proxying `/api` to 5280.
 
-Common commands:
+Common commands (full reference in the system docs `docs/deploy/local-dev.md`, section "`dev` command reference"):
 
 ```bash
+dev                           # interactive panel (TUI when stdout is a terminal: ↑↓ select · s start · x stop · r restart · o open frontend · enter refresh · q quit)
+dev help                      # short usage for every subcommand
+
+# Start / stop
 dev up                        # default: start all services (infra never touched; errors with an `up infra` hint when postgres is down or configs are missing)
-dev up all                    # infra + migrations + rendered configs + all services (--plugin a,b / --no-migrate)
+dev up all                    # infra + migrations + plugin enablement + rendered configs + all services (--plugin a,b / --no-migrate / --foreground)
 dev up infra                  # postgres/redis + migrations only (no services)
 dev up pg                     # ensure postgres only (up redis likewise)
-dev up admin-api              # start a single service
+dev up admin-api              # start a single service (admin-api / jobs-runner / admin-web)
 dev down                      # default: stop all services (infra stays up)
 dev down all                  # stop services + infra (volumes kept)
-dev status [--json]           # state; logs [-f]
-dev pg restart                # restart postgres alone: pg|redis install|init|start|restart|stop|status|migrate|backup|import|reset
-dev                           # interactive panel (TUI when stdout is a terminal)
+dev down infra                # stop services, then infra, and remove rendered configs under system/server/.dev-local/
+dev down pg                   # stop postgres only (redis likewise) / down admin-api stops just that service
+
+# Status and logs
+dev status [--json]           # postgres/redis and service state, ports, PIDs, plugin list; --json for machine-readable output
+dev logs [targets...] [-f]    # logs (default admin-api jobs-runner admin-web, plus pg/postgres/redis); -f/--follow streams, --tail N keeps the last N lines
+
+# Data and infrastructure
+dev pg restart                # restart postgres alone; pg|redis both support install|init|start|restart|stop|status
+dev pg migrate [--status]     # apply migrations / --status lists applied and pending only
+dev pg backup [--out FILE]    # dump pg into build/.dev/backups/pg/ (timestamped by default)
+dev pg import FILE [--yes]    # restore over the current database; destructive ops require --yes when non-interactive
+dev pg reset --yes            # drop and recreate the database, then re-run all migrations
+dev redis backup|import|reset # redis data operations (backup defaults to build/.dev/backups/pg/redis-<timestamp>.rdb)
+dev docker [host|wsl|auto] [-probe]  # show/persist the docker backend; -probe forces re-detection
 ```
 
 - **Zero-copy assembly**: the devgen stage generates `system` plus the selected plugins (all discovered plugins by default; `--plugin a,b` narrows the list and is not persisted) into `.dev/state/.gen/<16-hex>/` (FNV-1a hash of the canonical plugin list); air rebuilds run `dzb devbuild`, which refreshes the generated tree before each build. Host configs are rendered to `system/server/.dev-local/{admin-api,jobs-runner}.yaml` (DSNs point at `127.0.0.1:${DB_PORT}` / `127.0.0.1:${REDIS_PORT}`); Vite reads the generated page-map/registry/locales and plugin page dirs via `DEV_VITE_PLUGIN`/`DEV_VITE_CONFIG`.
