@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -500,6 +501,68 @@ plugins:
 	}
 	if lock.Deps.GoModSHA256 == "" || lock.Deps.PnpmLockSHA256 == "" {
 		t.Fatalf("deps hashes missing: %+v", lock.Deps)
+	}
+}
+
+func TestDoctorVerifiesSystemCheckout(t *testing.T) {
+	system := makeSystemTree(t)
+	lockPath := filepath.Join(t.TempDir(), "release.lock.json")
+
+	// Non-git system dir: warning only, not an error.
+	lock := LockFile{LockVersion: 1, Edition: "full",
+		System: LockedRepo{Repo: "dragzer/system", Ref: "0123456789abcdef0123456789abcdef01234567"}}
+	_ = WriteLock(lockPath, lock)
+	rep := Doctor(DoctorOptions{SystemDir: system, LockPath: lockPath})
+	if !rep.OK() {
+		t.Fatalf("non-git system must warn, not error: %v", rep.Errors)
+	}
+	if len(rep.Warnings) == 0 {
+		t.Fatalf("expected a warning for non-git system checkout")
+	}
+
+	// Real git repo: HEAD equal to lock ref passes clean.
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", system}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	writeFile(t, filepath.Join(system, "marker.txt"), "one\n")
+	git("init")
+	git("add", ".")
+	git("commit", "-m", "init")
+	out, err := exec.Command("git", "-C", system, "rev-parse", "HEAD").Output()
+	if err != nil {
+		t.Fatalf("rev-parse HEAD: %v", err)
+	}
+	head := strings.TrimSpace(string(out))
+	lock = LockFile{LockVersion: 1, Edition: "full", System: LockedRepo{Repo: "dragzer/system", Ref: head}}
+	_ = WriteLock(lockPath, lock)
+	rep = Doctor(DoctorOptions{SystemDir: system, LockPath: lockPath})
+	if !rep.OK() || len(rep.Warnings) != 0 {
+		t.Fatalf("matching HEAD should be clean: errors=%v warnings=%v", rep.Errors, rep.Warnings)
+	}
+
+	// HEAD ahead of lock ref: warning.
+	writeFile(t, filepath.Join(system, "marker.txt"), "two\n")
+	git("add", ".")
+	git("commit", "-m", "second")
+	rep = Doctor(DoctorOptions{SystemDir: system, LockPath: lockPath})
+	if !rep.OK() || len(rep.Warnings) == 0 {
+		t.Fatalf("ahead HEAD should warn: errors=%v warnings=%v", rep.Errors, rep.Warnings)
+	}
+
+	// Diverged HEAD (orphan commit, lock ref not an ancestor): error.
+	git("checkout", "--orphan", "side")
+	git("rm", "-rf", ".", "--quiet")
+	writeFile(t, filepath.Join(system, "marker.txt"), "side\n")
+	git("add", ".")
+	git("commit", "-m", "side")
+	rep = Doctor(DoctorOptions{SystemDir: system, LockPath: lockPath})
+	if rep.OK() {
+		t.Fatalf("diverged HEAD should error: warnings=%v", rep.Warnings)
 	}
 }
 

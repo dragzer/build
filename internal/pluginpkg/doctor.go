@@ -3,6 +3,7 @@ package pluginpkg
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -81,6 +82,7 @@ func Doctor(opts DoctorOptions) DoctorReport {
 					addErr("%v", err)
 				}
 			}
+			verifySystemCheckout(&rep, opts.SystemDir, l.System.Ref)
 			if opts.Workspace != "" {
 				if err := VerifyWorkspaceDeps(opts.Workspace, l); err != nil {
 					addErr("%v", err)
@@ -193,4 +195,54 @@ func verifyLockEntryForDir(rep *DoctorReport, lock LockFile, id, dir string, m M
 	if m.Version != "" && entry.Version != "" && m.Version != entry.Version {
 		rep.Errors = append(rep.Errors, fmt.Sprintf("plugin %s version drift: lock=%s manifest=%s", id, entry.Version, m.Version))
 	}
+}
+
+// verifySystemCheckout compares the checked-out system working tree against
+// the system ref pinned in release.lock.json, so silent local forks of the
+// framework are surfaced before release builds consume them.
+func verifySystemCheckout(rep *DoctorReport, systemDir, lockRef string) {
+	lockRef = strings.ToLower(strings.TrimSpace(lockRef))
+	if lockRef == "" || !IsCommitSHA(lockRef) {
+		return
+	}
+	head, err := gitHead(systemDir)
+	if err != nil {
+		rep.Warnings = append(rep.Warnings,
+			fmt.Sprintf("system checkout %s is not a git working tree; cannot verify HEAD against lock ref %s", systemDir, shortSHA(lockRef)))
+		return
+	}
+	if strings.EqualFold(head, lockRef) {
+		return
+	}
+	if gitIsAncestor(systemDir, lockRef) {
+		rep.Warnings = append(rep.Warnings,
+			fmt.Sprintf("system checkout HEAD %s is ahead of lock ref %s (local commits not yet locked; run dzb lock before release)", shortSHA(head), shortSHA(lockRef)))
+		return
+	}
+	rep.Errors = append(rep.Errors,
+		fmt.Sprintf("system checkout drift: HEAD %s diverged from lock ref %s (run dzb lock -update, or reset the system checkout)", shortSHA(head), shortSHA(lockRef)))
+}
+
+func gitHead(dir string) (string, error) {
+	out, err := exec.Command("git", "-C", dir, "rev-parse", "HEAD").Output()
+	if err != nil {
+		return "", err
+	}
+	sha := strings.TrimSpace(string(out))
+	if !IsCommitSHA(sha) {
+		return "", fmt.Errorf("unexpected HEAD output %q", sha)
+	}
+	return sha, nil
+}
+
+// gitIsAncestor reports whether ref is an ancestor of dir's HEAD.
+func gitIsAncestor(dir, ref string) bool {
+	return exec.Command("git", "-C", dir, "merge-base", "--is-ancestor", ref, "HEAD").Run() == nil
+}
+
+func shortSHA(sha string) string {
+	if len(sha) > 12 {
+		return sha[:12]
+	}
+	return sha
 }
