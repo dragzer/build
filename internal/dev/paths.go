@@ -72,8 +72,9 @@ func (p Paths) AdminDir() string { return filepath.Join(p.Root, "system", "admin
 // BinDir is build/bin (dzb exe staging).
 func (p Paths) BinDir() string { return filepath.Join(p.Build, "bin") }
 
-// DevDir is the gitignored runtime root build/bin/dev.
-func (p Paths) DevDir() string { return filepath.Join(p.Build, "bin", "dev") }
+// DevDir is the gitignored runtime root build/.dev (kept out of bin/ so the
+// Linux binary bin/dev never collides with the runtime state directory).
+func (p Paths) DevDir() string { return filepath.Join(p.Build, ".dev") }
 
 // GenRoot keeps zero-copy generated trees per plugin selection.
 func (p Paths) GenRoot() string { return filepath.Join(p.DevDir(), "state", ".gen") }
@@ -117,7 +118,7 @@ type AppConf struct {
 	DockerBackendDetected string
 }
 
-// LoadAppConf reads bin/dev/app.conf, ignoring unknown keys.
+// LoadAppConf reads .dev/app.conf, ignoring unknown keys.
 func LoadAppConf(p Paths) AppConf {
 	conf := AppConf{LangZH: true}
 	data, err := os.ReadFile(p.AppConfPath())
@@ -160,7 +161,7 @@ func LoadAppConf(p Paths) AppConf {
 	return conf
 }
 
-// SaveAppConf rewrites bin/dev/app.conf, preserving unknown lines.
+// SaveAppConf rewrites .dev/app.conf, preserving unknown lines.
 func SaveAppConf(p Paths, conf AppConf) error {
 	file := p.AppConfPath()
 	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {

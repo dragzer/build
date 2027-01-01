@@ -1,4 +1,5 @@
 /bin/
+/.dev/
 /dist/
 /staging/
 /workspace/

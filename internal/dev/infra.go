@@ -317,7 +317,7 @@ func IsGzip(data []byte) bool {
 	return len(data) >= 2 && data[0] == 0x1f && data[1] == 0x8b
 }
 
-// Backup writes a custom-format pg_dump to out (or bin/dev/backups/pg).
+// Backup writes a custom-format pg_dump to out (or .dev/backups/pg).
 func (in *Infra) Backup(out string) (string, error) {
 	if err := in.EnsurePostgres(); err != nil {
 		return "", err

@@ -41,7 +41,7 @@ deploy/
 
 仓库根还有 `.dockerignore`（构建上下文忽略规则，`dzb staging` 会把它放进 staging 根目录）与 `Makefile`（`make help` 查看全部目标：`up` / `down` / `migrate` / `backup` / `restore` / `rollback` / `deploy` 等）。
 
-仓库根 `.gitattributes` 固定 `.sh` / `.sql` / `.yaml` / `.yml` 为 LF，保证脚本在 WSL2 / Linux 容器中可执行；`deploy/.env`、`deploy/.deploy-state`、`deploy/backups/`、`deploy/k8s/secret.yaml` 与 `bin/`（含 `bin/dev/` 运行时状态）已在 `.gitignore` 中。
+仓库根 `.gitattributes` 固定 `.sh` / `.sql` / `.yaml` / `.yml` 为 LF，保证脚本在 WSL2 / Linux 容器中可执行；`deploy/.env`、`deploy/.deploy-state`、`deploy/backups/`、`deploy/k8s/secret.yaml` 与 `bin/`、`/.dev/`（dev 运行时状态）已在 `.gitignore` 中。
 
 ## 构建上下文与装配资源
 
@@ -100,9 +100,9 @@ dev pg restart                # 单独重启 postgres：pg|redis install|init|st
 dev                           # 交互面板（TTY 下进入 TUI）
 ```
 
-- **插件装配（zero-copy）**：devgen 生成阶段把 `system` 与勾选插件（`--plugins a,b`，持久化在 `bin/dev/app.conf`）生成到 `bin/dev/state/.gen/<16位hex>/`（规范化插件列表的 FNV-1a 哈希）；air 的重建通过 `dzb devbuild` 完成，每次重建前自动刷新生成树。host 配置渲染为 `system/server/.dev-local/{admin-api,jobs-runner}.yaml`（DSN 指向 `127.0.0.1:${DB_PORT}` / `127.0.0.1:${REDIS_PORT}`）；Vite 经 `DEV_VITE_PLUGIN`/`DEV_VITE_CONFIG` 读取生成的 page-map/registry/locales 与插件页面目录。
+- **插件装配（zero-copy）**：devgen 生成阶段把 `system` 与勾选插件（`--plugins a,b`，持久化在 `.dev/app.conf`）生成到 `.dev/state/.gen/<16位hex>/`（规范化插件列表的 FNV-1a 哈希）；air 的重建通过 `dzb devbuild` 完成，每次重建前自动刷新生成树。host 配置渲染为 `system/server/.dev-local/{admin-api,jobs-runner}.yaml`（DSN 指向 `127.0.0.1:${DB_PORT}` / `127.0.0.1:${REDIS_PORT}`）；Vite 经 `DEV_VITE_PLUGIN`/`DEV_VITE_CONFIG` 读取生成的 page-map/registry/locales 与插件页面目录。
 - **迁移**：与生产 `migrate.sh` 同一台账（`schema_migration`，checksum = 文件 sha256），已应用文件被改动会报漂移；`dev pg reset --yes` 重建库并全量迁移。
-- **数据管理**：`pg backup/import/reset`、`redis backup/import/reset`（破坏性操作需 `--yes`，备份落在 `bin/dev/backups/pg/`）。
+- **数据管理**：`pg backup/import/reset`、`redis backup/import/reset`（破坏性操作需 `--yes`，备份落在 `.dev/backups/pg/`）。
 - **前提**：docker 可用；`go`、`air`（`go install github.com/air-verse/air@v1.61.7`）、`node`/`pnpm` 在 PATH 中；缺失时启动报错并给出一行安装提示（不做自动安装）。
 - **停止**：`dev down` 默认只停服务，infra 保持运行；`down all` / `down infra` 连基础设施一起停（数据卷保留）；TUI 退出不会停服务。
 
@@ -110,7 +110,7 @@ dev                           # 交互面板（TTY 下进入 TUI）
 
 Windows 上 pg/redis 始终是容器，dev 只需选中一个 docker daemon，两个服务（含数据卷）落在同一处：
 
-- **探测顺序**：`DZB_DOCKER_BACKEND` 环境变量 → `bin/dev/app.conf` 的 `docker_backend` 覆盖 → 环境里的 `DOCKER_HOST`（原样使用）→ 自动探测 Docker Desktop 命名管道 → WSL 中继 `tcp://127.0.0.1:2375`。
+- **探测顺序**：`DZB_DOCKER_BACKEND` 环境变量 → `.dev/app.conf` 的 `docker_backend` 覆盖 → 环境里的 `DOCKER_HOST`（原样使用）→ 自动探测 Docker Desktop 命名管道 → WSL 中继 `tcp://127.0.0.1:2375`。
 - **自动探测结果**缓存进 `app.conf`（`docker_backend_detected`），下次先探已知可用端点，失败再走全量探测。
 - **覆盖开关**：`dev config -docker-backend auto|desktop|wsl`；`dev docker [-probe]` 查看当前后端与端点（`-probe` 强制重新探测并刷新缓存）；`dev status` 显示后端类型。
 - **路径翻译**：`wsl` 后端自动把 bind-mount 源路径经 wslpath 映射为 `/mnt/c/...`；`desktop` 后端直传 Windows 路径。

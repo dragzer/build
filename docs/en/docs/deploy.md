@@ -41,7 +41,7 @@ deploy/
 
 The repository root also holds `.dockerignore` (build-context ignores; `dzb staging` copies it into the staging root) and `Makefile` (`make help` lists every target: `up` / `down` / `migrate` / `backup` / `restore` / `rollback` / `deploy`, ...).
 
-The repository-root `.gitattributes` pins `.sh` / `.sql` / `.yaml` / `.yml` to LF so scripts run in WSL2 / Linux containers; `deploy/.env`, `deploy/.deploy-state`, `deploy/backups/`, `deploy/k8s/secret.yaml`, `.dev-staging/` and `build/bin/` are gitignored.
+The repository-root `.gitattributes` pins `.sh` / `.sql` / `.yaml` / `.yml` to LF so scripts run in WSL2 / Linux containers; `deploy/.env`, `deploy/.deploy-state`, `deploy/backups/`, `deploy/k8s/secret.yaml`, `.dev-staging/`, `build/bin/` and `build/.dev/` (dev runtime state) are gitignored.
 
 ## Build context and staged assets
 
@@ -100,9 +100,9 @@ dev pg restart                # restart postgres alone: pg|redis install|init|st
 dev                           # interactive panel (TUI when stdout is a terminal)
 ```
 
-- **Zero-copy assembly**: the devgen stage generates `system` plus the checked plugins (`--plugins a,b`, persisted in `bin/dev/app.conf`) into `bin/dev/state/.gen/<16-hex>/` (FNV-1a hash of the canonical plugin list); air rebuilds run `dzb devbuild`, which refreshes the generated tree before each build. Host configs are rendered to `system/server/.dev-local/{admin-api,jobs-runner}.yaml` (DSNs point at `127.0.0.1:${DB_PORT}` / `127.0.0.1:${REDIS_PORT}`); Vite reads the generated page-map/registry/locales and plugin page dirs via `DEV_VITE_PLUGIN`/`DEV_VITE_CONFIG`.
+- **Zero-copy assembly**: the devgen stage generates `system` plus the checked plugins (`--plugins a,b`, persisted in `.dev/app.conf`) into `.dev/state/.gen/<16-hex>/` (FNV-1a hash of the canonical plugin list); air rebuilds run `dzb devbuild`, which refreshes the generated tree before each build. Host configs are rendered to `system/server/.dev-local/{admin-api,jobs-runner}.yaml` (DSNs point at `127.0.0.1:${DB_PORT}` / `127.0.0.1:${REDIS_PORT}`); Vite reads the generated page-map/registry/locales and plugin page dirs via `DEV_VITE_PLUGIN`/`DEV_VITE_CONFIG`.
 - **Migrations**: same `schema_migration` ledger as production `migrate.sh` (checksum = file sha256); editing an applied file is reported as drift; `dev pg reset --yes` recreates the database and re-applies everything.
-- **Data management**: `pg backup/import/reset`, `redis backup/import/reset` (destructive operations require `--yes`; backups land in `bin/dev/backups/pg/`).
+- **Data management**: `pg backup/import/reset`, `redis backup/import/reset` (destructive operations require `--yes`; backups land in `.dev/backups/pg/`).
 - **Prerequisites**: docker available; `go`, `air` (`go install github.com/air-verse/air@v1.61.7`), `node`/`pnpm` on PATH; missing tools fail the start with a one-line install hint (no auto-install).
 - **Stopping**: `dev down` stops only the services by default, infra stays up; `down all` / `down infra` also stop postgres/redis (volumes kept); quitting the TUI does not stop services.
 
@@ -110,7 +110,7 @@ dev                           # interactive panel (TUI when stdout is a terminal
 
 On Windows pg/redis are always containers; dev only picks one docker daemon and both services (and their volumes) live there:
 
-- **Resolution order**: `DZB_DOCKER_BACKEND` env var → `docker_backend` override in `bin/dev/app.conf` → `DOCKER_HOST` from the environment (used verbatim) → auto-detection probing the Docker Desktop named pipe → the WSL relay `tcp://127.0.0.1:2375`.
+- **Resolution order**: `DZB_DOCKER_BACKEND` env var → `docker_backend` override in `.dev/app.conf` → `DOCKER_HOST` from the environment (used verbatim) → auto-detection probing the Docker Desktop named pipe → the WSL relay `tcp://127.0.0.1:2375`.
 - **Auto-detection results** are cached in `app.conf` (`docker_backend_detected`); the next run probes the known-good endpoint first and falls back to a full probe on failure.
 - **Override**: `dev config -docker-backend auto|desktop|wsl`; `dev docker [-probe]` shows the current backend and endpoint (`-probe` re-detects and refreshes the cache); `dev status` displays the backend kind.
 - **Path translation**: the `wsl` backend maps bind-mount sources to `/mnt/c/...` via wslpath automatically; the `desktop` backend passes Windows paths through.
