@@ -218,7 +218,7 @@ tmp_dir = %s
   delay = 800
   exclude_dir = [%s]
   exclude_regex = ["_test\\.go$"]
-  include_ext = ["go", "sql"]
+  include_ext = ["go", "sql", "json"]
   include_dir = [%s]
   exclude_unchanged = true
   poll = false
@@ -531,6 +531,7 @@ func (s *Stack) Up(opts UpOptions) error {
 	// up/down never manage infra implicitly: `up` starts host services only.
 	// The Go services need postgres and the rendered host configs, so fail
 	// fast with a hint instead of letting air-built binaries crash-loop.
+	// Targets that manage infra themselves (all/infra) skip the precheck.
 	needDB := false
 	for _, svc := range services {
 		if svc != "admin-web" {

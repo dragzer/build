@@ -50,8 +50,10 @@ func TestDevGenWritesGeneratedTreeAndOverlay(t *testing.T) {
 	if !strings.Contains(read("admin/registry.tsx"), "import demoPluginUI from '@/pages/demo/plugin-ui';") {
 		t.Fatalf("registry not patched: %s", read("admin/registry.tsx"))
 	}
-	if !strings.Contains(read("admin/locales/zh.json"), `"demo"`) {
-		t.Fatalf("admin locale not merged: %s", read("admin/locales/zh.json"))
+	// Admin locales are no longer merged into the gen tree: the Vite dev
+	// plugin re-merges host file and fragments at request time.
+	if _, err := os.Stat(filepath.Join(gen, "admin", "locales", "zh.json")); !os.IsNotExist(err) {
+		t.Fatalf("gen admin locale copy should not exist: %v", err)
 	}
 	if !strings.Contains(read("server/plugins/all/all.go"), "demo.Plugin{}") {
 		t.Fatalf("all.go not patched: %s", read("server/plugins/all/all.go"))

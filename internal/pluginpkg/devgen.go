@@ -95,10 +95,15 @@ func acquireDevGenLock(genDir string) (func(), error) {
 }
 
 // DevGen writes the generated (patched) host files for zero-copy development:
-// page-map, plugin UI registry, merged admin/server locales, plugins/all/all.go
+// page-map, plugin UI registry, merged server locales, plugins/all/all.go
 // and plugin manifests, plus a `go build -overlay` mapping that points every
 // plugin server file and every generated file at its real location. The host
 // checkout itself is never modified.
+//
+// Admin locales are not copied or merged into the gen tree: the Vite dev
+// plugin serves them as live virtual modules that re-merge the host file and
+// the plugin fragments at request time, so edits to either hot-reload
+// immediately (see internal/dev/assets/vite-plugin.mjs).
 func DevGen(opts DevGenOptions) (DevGenResult, error) {
 	systemDir := strings.TrimSpace(opts.SystemDir)
 	genDir := strings.TrimSpace(opts.GenDir)
@@ -166,14 +171,6 @@ func DevGen(opts DevGenOptions) (DevGenResult, error) {
 	tmpRegistry, err := seed(registrySrc, "admin/registry.tsx")
 	if err != nil {
 		return DevGenResult{}, err
-	}
-	tmpAdminLocales := map[string]string{}
-	for _, loc := range []string{"en.json", "zh.json"} {
-		p, err := seed(filepath.Join(hostAdminLocales, loc), "admin/locales/"+loc)
-		if err != nil {
-			return DevGenResult{}, err
-		}
-		tmpAdminLocales[loc] = p
 	}
 	serverI18nDir := filepath.Join(tmp, "server", "i18n")
 	for _, loc := range []string{"en.json", "zh.json"} {
@@ -292,18 +289,6 @@ func DevGen(opts DevGenOptions) (DevGenResult, error) {
 			}
 			if err := PatchPluginUI(tmpRegistry, manifest.ID, pageRel); err != nil {
 				return DevGenResult{}, fmt.Errorf("devgen: %w", err)
-			}
-		}
-		for _, loc := range []string{"en.json", "zh.json"} {
-			fragment, err := os.ReadFile(filepath.Join(layout.LocalesDir, loc))
-			if err != nil {
-				if os.IsNotExist(err) {
-					continue
-				}
-				return DevGenResult{}, err
-			}
-			if err := mergePageLocale(tmpAdminLocales[loc], fragment, manifest.ID); err != nil {
-				return DevGenResult{}, fmt.Errorf("devgen: admin locales %s: %w", loc, err)
 			}
 		}
 		if err := mergePluginMetaLocaleInto(serverI18nDir, manifest); err != nil {

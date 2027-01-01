@@ -174,8 +174,6 @@ func TestDevGenWithoutPluginsPublishesHostCopies(t *testing.T) {
 	for _, rel := range []string{
 		"admin/page-map.tsx",
 		"admin/registry.tsx",
-		"admin/locales/en.json",
-		"admin/locales/zh.json",
 		"server/i18n/en.json",
 		"server/i18n/zh.json",
 		"server/plugins/all/all.go",

@@ -7,9 +7,11 @@
 //
 // The plugin lets the Vite dev server read plugin sources and generated host
 // files in place (no staging copy):
-//   - @/router/page-map, @/plugins/registry and @/locales/*.json resolve to the
-//     generated copies in the gen dir (host files patched with the selected
-//     plugins, locales merged with plugin fragments);
+//   - @/router/page-map and @/plugins/registry resolve to the generated copies
+//     in the gen dir (host files patched with the selected plugins);
+//   - @/locales/<lang>.json resolves to a live virtual module that re-merges
+//     the host locale file with every plugin fragment at request time, so
+//     edits to either hot-reload immediately (devgen writes no locale copies);
 //   - @/pages/** not present in the host checkout falls back to the plugin
 //     repository's admin/pages directory;
 //   - @/plugins/<id>/shared/** resolves to the plugin repository's admin/shared.
@@ -68,12 +70,54 @@ export default function devVitePlugin() {
     'router/page-map.tsx': path.join(genAdmin, 'page-map.tsx'),
     'plugins/registry': path.join(genAdmin, 'registry.tsx'),
     'plugins/registry.tsx': path.join(genAdmin, 'registry.tsx'),
-    'locales/zh.json': path.join(genAdmin, 'locales', 'zh.json'),
-    'locales/en.json': path.join(genAdmin, 'locales', 'en.json'),
   };
+  const LOCALE_PREFIX = '\0dzb-admin-locale:';
+  // Virtual ids deliberately drop the .json suffix: a .json id would make
+  // Vite's builtin json plugin parse the merged-JS module as raw JSON.
+  const LOCALE_LANGS = new Set(['en', 'zh']);
+
+  function localeFragment(lang, plugin) {
+    const file = path.join(plugin.adminDir, 'locales', lang);
+    return fs.existsSync(file) ? file : null;
+  }
+
+  // loadLocaleModule bakes the host locale file plus every plugin fragment
+  // into one virtual module. Host and fragment files are imported as real
+  // graph dependencies, so editing either invalidates this module and the
+  // page hot-reloads with the fresh translations.
+  function loadLocaleModule(lang) {
+    const imports = [];
+    const merges = [];
+    const toUrl = (p) => JSON.stringify(p.replace(/\\/g, '/'));
+    imports.push(`import host from ${toUrl(path.join(srcDir, 'locales', lang + '.json'))};`);
+    plugins.forEach((plugin, i) => {
+      const frag = localeFragment(lang + '.json', plugin);
+      if (!frag) return;
+      imports.push(`import frag${i} from ${toUrl(frag)};`);
+      merges.push(`Object.assign(pages, owned(frag${i}, ${JSON.stringify(plugin.id)}));`);
+    });
+    return `${imports.join('\n')}
+
+function owned(frag, id) {
+  const out = {};
+  for (const [key, value] of Object.entries(frag?.pages ?? {})) {
+    if (key === id || key.startsWith(id + '_')) out[key] = value;
+  }
+  return out;
+}
+
+const pages = { ...(host.pages ?? {}) };
+${merges.join('\n')}
+export default { ...host, pages };
+`;
+  }
 
   function resolveRel(rel) {
     const clean = rel.replace(/\\/g, '/').replace(/^\.\//, '');
+    if (clean.startsWith('locales/')) {
+      const lang = /^(en|zh)\.json$/.exec(clean.slice('locales/'.length));
+      if (lang) return LOCALE_PREFIX + lang[1];
+    }
     if (generated[clean]) return generated[clean];
     if (clean.startsWith('pages/')) {
       const rest = clean.slice('pages/'.length);
@@ -102,6 +146,10 @@ export default function devVitePlugin() {
     name: 'dzb-zero-copy',
     enforce: 'pre',
     resolveId(source, importer) {
+      // The virtual locale modules import the real host/fragment files; let
+      // those absolute imports resolve on the filesystem instead of looping
+      // back to the virtual ids.
+      if (importer && importer.startsWith(LOCALE_PREFIX)) return null;
       const spec = stripQuery(source);
       if (spec.startsWith('@/')) return resolveRel(spec.slice(2));
       if (path.isAbsolute(spec)) return resolveAbs(spec);
@@ -111,7 +159,13 @@ export default function devVitePlugin() {
       }
       return null;
     },
-    config() {
+    load(id) {
+      if (id.startsWith(LOCALE_PREFIX)) {
+        const lang = id.slice(LOCALE_PREFIX.length);
+        if (LOCALE_LANGS.has(lang)) return loadLocaleModule(lang);
+      }
+      return null;
+    },    config() {
       const allow = [root, srcDir, genAdmin, ...plugins.map((p) => p.adminDir)];
       return { server: { fs: { allow } } };
     },
