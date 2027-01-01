@@ -1,7 +1,7 @@
 import {spawnSync} from 'node:child_process';
 
-// Cross-platform local preview at http://127.0.0.1:5270/.
-// Both local preview and GitHub Pages serve from the site root (baseUrl `/`).
+// Cross-platform local preview at http://127.0.0.1:5270/ (no /build/ prefix),
+// while the GitHub Pages project site keeps baseUrl `/build/`.
 const mode = process.argv[2] === 'build' ? 'build' : 'serve';
 const outDir = 'build-local-site';
 const args = mode === 'build'

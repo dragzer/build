@@ -7,8 +7,8 @@ const config: Config = {
   tagline: '插件式多租户后台底座使用手册与开发指南：Go · go-zero · PostgreSQL · React',
   favicon: 'favicon.svg',
   url: 'https://dragzer.github.io',
-  // GitHub Pages 站点直接挂在站点根路径（不再带 /build/ 后缀）；可用 DZ_DOCS_BASE_URL 覆盖
-  baseUrl: process.env.DZ_DOCS_BASE_URL || '/',
+  // GitHub Pages 项目站使用 /build/；本地根路径预览由 DZ_DOCS_BASE_URL=/ 覆盖
+  baseUrl: process.env.DZ_DOCS_BASE_URL || '/build/',
   trailingSlash: false,
   onBrokenLinks: 'throw',
   onBrokenAnchors: 'warn',
