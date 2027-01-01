@@ -125,7 +125,11 @@ log "starting previous release stack"
 compose up -d --no-build postgres redis admin-api jobs-runner >/dev/null
 wait_ready
 
-TOKEN="$(unlock_admin 'Dragz123')"
+# Dev compose keeps the seeded Dragz123 (ALLOW_DEV_SECRETS=true). If the
+# previous release was started with ALLOW_DEV_SECRETS=false, its bootstrap
+# rotates Dragz123 to Bootstrap.AdminPassword — pass that via
+# SMOKE_INITIAL_PASSWORD in that case.
+TOKEN="$(unlock_admin "${SMOKE_INITIAL_PASSWORD:-Dragz123}")"
 log "previous release: enabling plugins and seeding data"
 enable_plugin "$TOKEN" notice
 enable_plugin "$TOKEN" member
