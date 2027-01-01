@@ -28,14 +28,10 @@ func main() {
 		err = devRunUp(args)
 	case "down":
 		err = devRunDown(args)
-	case "restart":
-		err = devRunRestart(args)
 	case "status":
 		err = devRunStatus(args)
 	case "logs":
 		err = devRunLogs(args)
-	case "config":
-		err = devRunConfig(args)
 	case "pg":
 		err = devRunPg(args)
 	case "redis":
@@ -68,10 +64,8 @@ commands:
                       flags: --plugins a,b --no-migrate --foreground
   down [targets...]   default: stop all services (infra stays up)
                       targets: all (also stops infra), infra, pg, redis, or a service
-  restart [targets...]  stop then start the given targets
   status [--json]     show infra and service state
   logs [targets...] [-f] [--tail N]
-  config [--json]     print the effective configuration
   docker [-probe]     show the resolved docker backend; -probe re-detects
   pg    install|init|start|restart|stop|status|migrate|backup|import|reset
                       flags: --out FILE  --yes

@@ -95,7 +95,7 @@ dev up pg                     # ensure postgres only (up redis likewise)
 dev up admin-api              # start a single service
 dev down                      # default: stop all services (infra stays up)
 dev down all                  # stop services + infra (volumes kept)
-dev status [--json]           # state; logs [-f], restart, open
+dev status [--json]           # state; logs [-f]
 dev pg restart                # restart postgres alone: pg|redis install|init|start|restart|stop|status|migrate|backup|import|reset
 dev                           # interactive panel (TUI when stdout is a terminal)
 ```

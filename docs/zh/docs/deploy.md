@@ -95,7 +95,7 @@ dev up pg                     # 只确保 postgres（up redis 同理）
 dev up admin-api              # 只起单个服务
 dev down                      # 默认只停全部服务（infra 保持运行）
 dev down all                  # 服务 + infra 一起停（数据卷保留）
-dev status [--json]           # 状态；logs [-f]、restart、open
+dev status [--json]           # 状态；logs [-f]
 dev pg restart                # 单独重启 postgres：pg|redis install|init|start|restart|stop|status|migrate|backup|import|reset
 dev                           # 交互面板（TTY 下进入 TUI）
 ```

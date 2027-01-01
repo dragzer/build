@@ -46,28 +46,6 @@ func devRunDown(args []string) error {
 	return stack.Down(dev.DownOptions{Targets: args})
 }
 
-func devRunRestart(args []string) error {
-	stack, err := newStack(nil, false)
-	if err != nil {
-		return err
-	}
-	targets := normalizeTargetArgs(args)
-	if err := stack.Down(dev.DownOptions{Targets: targets}); err != nil {
-		return err
-	}
-	return stack.Up(dev.UpOptions{Targets: targets})
-}
-
-func normalizeTargetArgs(args []string) []string {
-	var out []string
-	for _, a := range args {
-		if !strings.HasPrefix(a, "-") && dev.ValidTarget(a) {
-			out = append(out, a)
-		}
-	}
-	return out
-}
-
 func devRunStatus(args []string) error {
 	var jsonOut bool
 	fs := clikit.NewFlagSet("status")
@@ -133,40 +111,6 @@ func intArg(args []string, name string, fallback int) int {
 		}
 	}
 	return fallback
-}
-
-func devRunConfig(args []string) error {
-	var jsonOut bool
-	fs := clikit.NewFlagSet("config")
-	fs.BoolVar(&jsonOut, "json", false, "print JSON")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	stack, err := newStack(nil, false)
-	if err != nil {
-		return err
-	}
-	backendKind, backendEndpoint := "unreachable", ""
-	if b, berr := stack.InfraDriver().ResolvedBackend(); berr == nil {
-		backendKind, backendEndpoint = string(b.Kind), b.Endpoint
-	}
-	if jsonOut {
-		return json.NewEncoder(os.Stdout).Encode(map[string]any{
-			"root":           stack.Paths.Root,
-			"build":          stack.Paths.Build,
-			"deploy":         stack.Paths.Deploy,
-			"plugins":        stack.Plugins,
-			"genDir":         stack.Paths.GenDir(stack.Plugins),
-			"noMigrate":      stack.NoMigrate,
-			"dockerBackend":  backendKind,
-			"dockerEndpoint": backendEndpoint,
-		})
-	}
-	fmt.Printf("root:     %s\nbuild:    %s\ndeploy:   %s\ngen dir:  %s\nplugins:  %s\nbackend:  %s (%s)\n",
-		stack.Paths.Root, stack.Paths.Build, stack.Paths.Deploy,
-		stack.Paths.GenDir(stack.Plugins), strings.Join(stack.Plugins, ", "),
-		backendKind, backendEndpointLabel(backendKind, backendEndpoint))
-	return nil
 }
 
 // backendEndpointLabel renders the endpoint for human-readable output; the
