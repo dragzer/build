@@ -71,10 +71,16 @@ func devRunLogs(args []string) error {
 	follow := fsBoolFlag(args, "-f") || fsBoolFlag(args, "--follow")
 	tail := intArg(args, "--tail", 50)
 	var targets []string
-	for _, a := range args {
-		if !strings.HasPrefix(a, "-") {
-			targets = append(targets, a)
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--tail" {
+			i++ // skip the flag value so it is not mistaken for a target
+			continue
 		}
+		if strings.HasPrefix(a, "-") {
+			continue
+		}
+		targets = append(targets, a)
 	}
 	stack, err := newStack(nil, false)
 	if err != nil {
@@ -84,6 +90,9 @@ func devRunLogs(args []string) error {
 		targets = append(targets, "admin-api", "jobs-runner", "admin-web")
 	}
 	for _, target := range targets {
+		if target == "pg" {
+			target = "postgres" // container name alias, same as up/down targets
+		}
 		switch target {
 		case "postgres":
 			fallthrough
@@ -106,6 +115,12 @@ func intArg(args []string, name string, fallback int) int {
 		if a == name && i+1 < len(args) {
 			var n int
 			if _, err := fmt.Sscanf(args[i+1], "%d", &n); err == nil {
+				return n
+			}
+		}
+		if strings.HasPrefix(a, name+"=") {
+			var n int
+			if _, err := fmt.Sscanf(strings.TrimPrefix(a, name+"="), "%d", &n); err == nil {
 				return n
 			}
 		}
@@ -151,7 +166,7 @@ func devRunDocker(args []string) error {
 // devRunPg implements `dev pg <op>`.
 func devRunPg(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: dev pg install|init|start|stop|status|migrate|backup|import|reset [--out FILE] [--yes]")
+		return fmt.Errorf("usage: dev pg install|init|start|restart|stop|status|migrate|backup|import|reset [--out FILE] [--yes]")
 	}
 	op, opArgs := args[0], args[1:]
 	var out string
@@ -194,15 +209,7 @@ func devRunPg(args []string) error {
 		if err := infra.EnsurePostgres(); err != nil {
 			return err
 		}
-		if fsBoolFlag(fs.Args(), "--status") {
-			report, err := infra.Migrate(false)
-			if err != nil {
-				return err
-			}
-			fmt.Println(report.Summary())
-			return nil
-		}
-		report, err := infra.Migrate(true)
+		report, err := infra.Migrate(!fsBoolFlag(fs.Args(), "--status"))
 		if err != nil {
 			return err
 		}
@@ -240,7 +247,7 @@ func devRunPg(args []string) error {
 // devRunRedis implements `dev redis <op>`.
 func devRunRedis(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: dev redis install|init|start|stop|status|backup|import|reset [--out FILE] [--yes]")
+		return fmt.Errorf("usage: dev redis install|init|start|restart|stop|status|backup|import|reset [--out FILE] [--yes]")
 	}
 	op, opArgs := args[0], args[1:]
 	var out string
@@ -259,9 +266,7 @@ func devRunRedis(args []string) error {
 	switch op {
 	case "install":
 		return infra.Install("redis")
-	case "init":
-		return infra.EnsureRedis()
-	case "start":
+	case "init", "start":
 		return infra.EnsureRedis()
 	case "restart":
 		if err := infra.StopService("redis"); err != nil {

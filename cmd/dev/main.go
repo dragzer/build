@@ -61,15 +61,15 @@ commands:
                       (postgres down or configs missing -> run "up infra" first)
                       targets: all (infra+migrations+services), infra (pg+redis+migrations),
                                pg, redis, admin-api, jobs-runner, admin-web
-                      flags: --plugins a,b --no-migrate --foreground
+                      flags: --plugin ID (repeatable) --no-migrate --foreground
   down [targets...]   default: stop all services (infra stays up)
                       targets: all (also stops infra), infra, pg, redis, or a service
   status [--json]     show infra and service state
   logs [targets...] [-f] [--tail N]
+                      targets default to admin-api jobs-runner admin-web
   docker [-probe]     show the resolved docker backend; -probe re-detects
-  pg    install|init|start|restart|stop|status|migrate|backup|import|reset
-                      flags: --out FILE  --yes
-  redis install|init|start|restart|stop|status|backup|import|reset
-                      flags: --out FILE  --yes
+  pg|redis <op>       ops: install init start restart stop status
+                      pg also: migrate; both: backup import reset
+                      flags: --out FILE --yes
 `)
 }
