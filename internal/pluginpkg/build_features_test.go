@@ -1,11 +1,16 @@
 package pluginpkg
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -502,6 +507,207 @@ plugins:
 	if lock.Deps.GoModSHA256 == "" || lock.Deps.PnpmLockSHA256 == "" {
 		t.Fatalf("deps hashes missing: %+v", lock.Deps)
 	}
+}
+
+func TestNewPluginDevWorkspaceFiles(t *testing.T) {
+	parent := t.TempDir()
+	// Sibling checkout with manifest (like dragzer/notice).
+	writeFile(t, filepath.Join(parent, "notice", "manifest.json"), `{"id":"notice","version":"0.1.0"}`)
+	// Sibling checkout without manifest (like dragzer/system core).
+	if err := os.MkdirAll(filepath.Join(parent, "system"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	created, err := NewPlugin(NewPluginOptions{
+		ID: "demo", Dir: filepath.Join(parent, "demo"),
+		WithFrontend: true, WithMigration: true,
+		WithPlugins: []string{"notice"},
+	})
+	if err != nil {
+		t.Fatalf("NewPlugin: %v", err)
+	}
+	if filepath.Dir(created) != parent {
+		t.Fatalf("unexpected repo dir %s", created)
+	}
+
+	gitignore, err := os.ReadFile(filepath.Join(created, ".gitignore"))
+	if err != nil || !strings.Contains(string(gitignore), ".dragz-work/") {
+		t.Fatalf(".gitignore must ignore .dragz-work/: %v %q", err, gitignore)
+	}
+
+	data, err := os.ReadFile(filepath.Join(created, ".dragz-work", "dev-plugins.json"))
+	if err != nil {
+		t.Fatalf("dev-plugins.json: %v", err)
+	}
+	var doc struct {
+		Version int `json:"version"`
+		Plugins []struct {
+			ID       string `json:"id"`
+			Path     string `json:"path"`
+			Resolved bool   `json:"resolved"`
+		} `json:"plugins"`
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatalf("parse dev-plugins.json: %v", err)
+	}
+	if doc.Version != 1 || len(doc.Plugins) != 2 {
+		t.Fatalf("unexpected doc: %s", data)
+	}
+	byID := map[string]struct {
+		Path     string `json:"path"`
+		Resolved bool   `json:"resolved"`
+	}{}
+	for _, p := range doc.Plugins {
+		byID[p.ID] = struct {
+			Path     string `json:"path"`
+			Resolved bool   `json:"resolved"`
+		}{p.Path, p.Resolved}
+	}
+	if e := byID["notice"]; !e.Resolved || e.Path != "../notice" {
+		t.Fatalf("notice entry: %+v", e)
+	}
+	if e := byID["system"]; e.Path != "../system" || !e.Resolved {
+		t.Fatalf("system entry: %+v", e)
+	}
+}
+
+func TestNewPluginCopiesSelectedPluginsToSibling(t *testing.T) {
+	parent := t.TempDir()
+	srcRoot := t.TempDir()
+	noticeSrc := filepath.Join(srcRoot, "notice")
+	writeFile(t, filepath.Join(noticeSrc, "manifest.json"), `{"manifestSchemaVersion":1,"id":"notice","name":"Notice","nameEn":"Notice","version":"0.1.0","engineRange":">=1.0.0 <2.0.0","components":["/notice/index"]}`)
+	writeFile(t, filepath.Join(noticeSrc, "server", "plugin.go"), "package notice\n")
+	writeFile(t, filepath.Join(noticeSrc, ".git", "HEAD"), "ref: refs/heads/main\n")
+	writeFile(t, filepath.Join(noticeSrc, ".dragz-work", "dev-plugins.json"), `{"version":1,"plugins":[]}`)
+
+	created, err := NewPlugin(NewPluginOptions{
+		ID: "demo", Dir: filepath.Join(parent, "demo"),
+		WithPlugins:   []string{"notice"},
+		PluginSources: []string{srcRoot},
+	})
+	if err != nil {
+		t.Fatalf("NewPlugin: %v", err)
+	}
+	sibling := filepath.Join(parent, "notice")
+	for _, rel := range []string{"manifest.json", filepath.Join("server", "plugin.go")} {
+		if _, err := os.Stat(filepath.Join(sibling, rel)); err != nil {
+			t.Fatalf("copied sibling missing %s: %v", rel, err)
+		}
+	}
+	for _, rel := range []string{".git", ".dragz-work"} {
+		if _, err := os.Stat(filepath.Join(sibling, rel)); !os.IsNotExist(err) {
+			t.Fatalf("copied sibling must exclude %s", rel)
+		}
+	}
+	data, err := os.ReadFile(filepath.Join(created, ".dragz-work", "dev-plugins.json"))
+	if err != nil || !strings.Contains(string(data), `"path": "../notice"`) {
+		t.Fatalf("dev-plugins.json should point to sibling copy: %v %s", err, data)
+	}
+	// Existing sibling checkout is never overwritten.
+	writeFile(t, filepath.Join(sibling, "marker.txt"), "keep\n")
+	if _, err := NewPlugin(NewPluginOptions{
+		ID: "other", Dir: filepath.Join(parent, "other"),
+		WithPlugins: []string{"notice=" + noticeSrc},
+	}); err != nil {
+		t.Fatalf("NewPlugin(other): %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(sibling, "marker.txt")); err != nil {
+		t.Fatalf("existing sibling checkout was overwritten: %v", err)
+	}
+}
+
+func pluginSourceZip(t *testing.T, id, marker string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	files := map[string]string{
+		id + "-abc123/manifest.json":    `{"manifestSchemaVersion":1,"id":"` + id + `","name":"Notice","nameEn":"Notice","version":"0.1.0","engineRange":">=1.0.0 <2.0.0","components":["/` + id + `/index"]}`,
+		id + "-abc123/server/plugin.go": marker,
+	}
+	for name, body := range files {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write([]byte(body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestNewPluginSourcesFileAndURL(t *testing.T) {
+	// 1. file:// URI source.
+	parent := t.TempDir()
+	src := t.TempDir()
+	writeFile(t, filepath.Join(src, "manifest.json"), `{"id":"notice"}`)
+	writeFile(t, filepath.Join(src, "server", "plugin.go"), "package notice\n")
+	uri := "file://" + filepath.ToSlash(absDir(src))
+	if runtime.GOOS == "windows" {
+		uri = "file:///" + filepath.ToSlash(absDir(src))
+	}
+	created, err := NewPlugin(NewPluginOptions{
+		ID: "demo", Dir: filepath.Join(parent, "demo"),
+		WithPlugins: []string{"notice=" + uri},
+	})
+	if err != nil {
+		t.Fatalf("file:// source: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(parent, "notice", "server", "plugin.go")); err != nil {
+		t.Fatalf("file:// copy missing: %v", err)
+	}
+	if !strings.Contains(string(mustRead(t, filepath.Join(created, ".dragz-work", "dev-plugins.json"))), `"path": "../notice"`) {
+		t.Fatal("file:// source not recorded as sibling")
+	}
+
+	// 2. .zip URL source.
+	zipBytes := pluginSourceZip(t, "notice", "package notice // zip")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/notice.zip" {
+			_, _ = w.Write(zipBytes)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+	parent2 := t.TempDir()
+	if _, err := NewPlugin(NewPluginOptions{
+		ID: "demo2", Dir: filepath.Join(parent2, "demo2"),
+		WithPlugins: []string{"notice=" + srv.URL + "/notice.zip"},
+	}); err != nil {
+		t.Fatalf("zip URL source: %v", err)
+	}
+	if got := string(mustRead(t, filepath.Join(parent2, "notice", "server", "plugin.go"))); !strings.Contains(got, "zip") {
+		t.Fatalf("zip URL copy mismatch: %q", got)
+	}
+
+	// 3. Git repository URL pinned via release.lock.json.
+	sha := "1111111111111111111111111111111111111111"
+	serveRepoMap(t, map[string][]byte{
+		"/dragzer/notice/archive/" + sha + ".zip": pluginSourceZip(t, "notice", "package notice // git"),
+	})
+	parent3 := t.TempDir()
+	writeFile(t, filepath.Join(parent3, "release.lock.json"), `{"lockVersion":1,"edition":"full","system":{"repo":"dragzer/system","ref":"2222222222222222222222222222222222222222"},"plugins":[{"id":"notice","repo":"dragzer/notice","ref":"`+sha+`"}]}`)
+	if _, err := NewPlugin(NewPluginOptions{
+		ID: "demo3", Dir: filepath.Join(parent3, "demo3"),
+		WithPlugins: []string{"notice=https://github.com/dragzer/notice"},
+	}); err != nil {
+		t.Fatalf("git URL source: %v", err)
+	}
+	if got := string(mustRead(t, filepath.Join(parent3, "notice", "server", "plugin.go"))); !strings.Contains(got, "git") {
+		t.Fatalf("git URL copy mismatch: %q", got)
+	}
+}
+
+func mustRead(t *testing.T, path string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
 }
 
 func TestDoctorVerifiesSystemCheckout(t *testing.T) {

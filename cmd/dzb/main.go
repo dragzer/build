@@ -307,10 +307,14 @@ func cmdNewPlugin(args []string) error {
 	dir := fs.String("dir", "", "target directory for the independent plugin repository (default: ./<id>)")
 	withFrontend := fs.Bool("with-frontend", false, "scaffold admin page, page-map.json and locale fragments")
 	withMigration := fs.Bool("with-migration", false, "embed migrations/001_init.sql and implement Migrator")
+	withPlugins := fs.String("with-plugins", "", "comma-separated plugin ids (or id=DIR|file://URI|REPO_URL|ZIP_URL) to copy next to the new plugin")
+	var pluginSources multiFlag
+	fs.Var(&pluginSources, "plugin-source", "directory or URL to search for selected plugin sources (repeatable)")
+	token := fs.String("token", "", "access token for private remote plugin repositories")
 	inHost := fs.Bool("in-host", false, "legacy development mode: scaffold inside a system checkout")
 	workspace := fs.String("workspace", "", "host/staging workspace root for -in-host")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: dzb new-plugin -id ID [-dir DIR] [-with-frontend] [-with-migration]")
+		fmt.Fprintln(os.Stderr, "usage: dzb new-plugin -id ID [-dir DIR] [-with-frontend] [-with-migration] [-with-plugins id[,id=SOURCE]...] [-plugin-source DIR|URL]... [-token TOKEN]")
 	}
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -323,6 +327,28 @@ func cmdNewPlugin(args []string) error {
 			return err
 		}
 	}
+	var extraPlugins []string
+	for _, raw := range strings.Split(*withPlugins, ",") {
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			continue
+		}
+		idPart, _, _ := strings.Cut(raw, "=")
+		idPart = strings.TrimSpace(idPart)
+		if !pluginpkg.ValidID(idPart) {
+			return fmt.Errorf("invalid -with-plugins id %q (want ^[a-z][a-z0-9]{2,15}$)", idPart)
+		}
+		extraPlugins = append(extraPlugins, raw)
+	}
+	var sources []string
+	for _, raw := range pluginSources {
+		for _, s := range strings.Split(raw, ",") {
+			s = strings.TrimSpace(s)
+			if s != "" {
+				sources = append(sources, s)
+			}
+		}
+	}
 	created, err := pluginpkg.NewPlugin(pluginpkg.NewPluginOptions{
 		ID:            *id,
 		Name:          *name,
@@ -332,6 +358,9 @@ func cmdNewPlugin(args []string) error {
 		Dir:           *dir,
 		WithFrontend:  *withFrontend,
 		WithMigration: *withMigration,
+		WithPlugins:   extraPlugins,
+		PluginSources: sources,
+		Token:         *token,
 		InHost:        *inHost,
 		Host:          host,
 	})
