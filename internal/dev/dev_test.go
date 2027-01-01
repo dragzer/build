@@ -135,15 +135,17 @@ func TestExternalPlugins(t *testing.T) {
 }
 
 func TestCanonicalPlugins(t *testing.T) {
+	// The system core is mandatory: it is prepended when missing and kept
+	// first when listed.
 	cases := []struct {
 		in   []string
 		want []string
 	}{
-		{[]string{"social", "notice", "member"}, []string{"member", "notice", "social"}},
+		{[]string{"social", "notice", "member"}, []string{"system", "member", "notice", "social"}},
 		{[]string{"social", "system", "notice"}, []string{"system", "notice", "social"}},
-		{[]string{"notice", "notice", ""}, []string{"notice"}},
-		{[]string{"System"}, []string{"System"}},
-		{nil, nil},
+		{[]string{"notice", "notice", ""}, []string{"system", "notice"}},
+		{[]string{"System"}, []string{"System", "system"}},
+		{nil, []string{"system"}},
 	}
 	for _, c := range cases {
 		got := CanonicalPlugins(c.in)
@@ -429,22 +431,23 @@ func TestAppConfRoundTrip(t *testing.T) {
 	paths := Paths{Build: t.TempDir()}
 	// Missing file: defaults with LangZH.
 	conf := LoadAppConf(paths)
-	if conf.LangZH != true || conf.Plugins != nil || conf.NoMigrate {
+	if conf.LangZH != true || conf.NoMigrate {
 		t.Fatalf("default conf = %+v", conf)
 	}
-	if err := SaveAppConf(paths, AppConf{Plugins: []string{"member", "notice"}, NoMigrate: true, LangZH: false}); err != nil {
+	if err := SaveAppConf(paths, AppConf{NoMigrate: true, LangZH: false}); err != nil {
 		t.Fatal(err)
 	}
 	conf = LoadAppConf(paths)
-	if conf.LangZH || !conf.NoMigrate || strings.Join(conf.Plugins, ",") != "member,notice" {
+	if conf.LangZH || !conf.NoMigrate {
 		t.Fatalf("roundtrip conf = %+v", conf)
 	}
 	// Saving again preserves unknown lines and does not duplicate keys.
+	// A stale plugins= line from older versions is ignored but kept.
 	extra := "# my comment\nplugins=member,notice,social\nunknown_key=keep\n"
 	if err := os.WriteFile(paths.AppConfPath(), []byte(extra), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := SaveAppConf(paths, AppConf{Plugins: []string{"member"}, NoMigrate: false, LangZH: true}); err != nil {
+	if err := SaveAppConf(paths, AppConf{NoMigrate: false, LangZH: true}); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(paths.AppConfPath())

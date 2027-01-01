@@ -61,7 +61,8 @@ commands:
                       (postgres down or configs missing -> run "up infra" first)
                       targets: all (infra+migrations+services), infra (pg+redis+migrations),
                                pg, redis, admin-api, jobs-runner, admin-web
-                      flags: --plugin ID[,ID...] (repeatable or comma-separated)
+                      flags: --plugin ID[,ID...] (repeatable or comma-separated;
+                             default: every discovered plugin, system always on)
                              --no-migrate --foreground
   down [targets...]   default: stop all services (infra stays up)
                       targets: all (also stops infra), infra, pg, redis, or a service

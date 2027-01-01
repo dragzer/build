@@ -32,8 +32,10 @@ type Stack struct {
 	Out       io.Writer
 }
 
-// NewStack resolves paths, loads deploy/.env and merges the saved selection.
-// explicitPlugins (from --plugins) overrides app.conf when non-empty.
+// NewStack resolves paths, loads deploy/.env and resolves the plugin
+// selection: without explicitPlugins every discovered plugin is loaded;
+// with them, the given ids apply (the system core is always included by
+// CanonicalPlugins).
 func NewStack(explicitPlugins []string, noMigrate bool, out io.Writer) (*Stack, error) {
 	paths, err := ResolvePaths()
 	if err != nil {
@@ -41,10 +43,7 @@ func NewStack(explicitPlugins []string, noMigrate bool, out io.Writer) (*Stack, 
 	}
 	conf := LoadAppConf(paths)
 	discovered := DiscoverPlugins(paths.Root)
-	plugins := conf.Plugins
-	if plugins == nil {
-		plugins = discovered
-	}
+	plugins := discovered
 	if len(explicitPlugins) > 0 {
 		plugins = explicitPlugins
 	}
@@ -89,7 +88,6 @@ func (s *Stack) logf(format string, args ...any) {
 
 func (s *Stack) saveConf() error {
 	conf := s.Conf
-	conf.Plugins = s.Plugins
 	conf.NoMigrate = s.NoMigrate
 	return SaveAppConf(s.Paths, conf)
 }

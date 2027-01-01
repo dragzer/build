@@ -102,12 +102,11 @@ func (p Paths) DzbPath() string {
 	return filepath.Join(p.BinDir(), name)
 }
 
-// AppConfPath is the persisted dev selection (plugins, no_migrate, lang).
+// AppConfPath is the persisted dev selection (no_migrate, lang, docker backend).
 func (p Paths) AppConfPath() string { return filepath.Join(p.DevDir(), "app.conf") }
 
 // AppConf is the persisted selection.
 type AppConf struct {
-	Plugins   []string // nil means "no saved file yet" -> select every discovered plugin
 	NoMigrate bool
 	LangZH    bool
 	// DockerBackend is the persisted backend override set by
@@ -136,14 +135,6 @@ func LoadAppConf(p Paths) AppConf {
 		}
 		key, val = strings.TrimSpace(key), strings.TrimSpace(val)
 		switch key {
-		case "plugins":
-			var ids []string
-			for _, id := range strings.Split(val, ",") {
-				if id = strings.TrimSpace(id); id != "" {
-					ids = append(ids, id)
-				}
-			}
-			conf.Plugins = ids
 		case "no_migrate":
 			conf.NoMigrate = val == "true" || val == "1"
 		case "lang":
@@ -170,7 +161,6 @@ func SaveAppConf(p Paths, conf AppConf) error {
 	updates := map[string]string{
 		"no_migrate":              boolStr(conf.NoMigrate),
 		"lang":                    boolStr2(conf.LangZH, "zh", "en"),
-		"plugins":                 strings.Join(conf.Plugins, ","),
 		"docker_backend":          conf.DockerBackend,
 		"docker_backend_detected": conf.DockerBackendDetected,
 	}

@@ -129,7 +129,8 @@ func ExternalPlugins(plugins []string) []string {
 }
 
 // CanonicalPlugins normalises the selection: trimmed, sorted, deduplicated,
-// system first.
+// system first. The mandatory system core is always part of the result,
+// whether or not the caller listed it.
 func CanonicalPlugins(plugins []string) []string {
 	seen := map[string]bool{}
 	var ids []string
@@ -140,6 +141,10 @@ func CanonicalPlugins(plugins []string) []string {
 		}
 		seen[p] = true
 		ids = append(ids, p)
+	}
+	if !seen[RequiredPlugin] {
+		ids = append(ids, RequiredPlugin)
+		seen[RequiredPlugin] = true
 	}
 	sort.Strings(ids)
 	for i, id := range ids {

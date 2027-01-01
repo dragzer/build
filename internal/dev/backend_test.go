@@ -270,7 +270,7 @@ func TestAppConfDockerBackendRoundTrip(t *testing.T) {
 		t.Fatalf("invalid values kept: %+v", conf)
 	}
 	// Saving an empty selection clears the override key.
-	if err := SaveAppConf(paths, AppConf{Plugins: nil}); err != nil {
+	if err := SaveAppConf(paths, AppConf{}); err != nil {
 		t.Fatal(err)
 	}
 	conf = LoadAppConf(paths)
