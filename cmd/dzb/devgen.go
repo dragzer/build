@@ -90,11 +90,17 @@ func cmdDevBuild(args []string) error {
 		return err
 	}
 	defer unlock()
+	// Windows: air builds BEFORE killing the running server, and `go build -o`
+	// cannot overwrite a running exe (access denied). Build to a temp name and
+	// swap by rename — renaming a running exe is allowed, so the rebuild lands
+	// while the old process keeps serving; air's tree-kill then restarts it on
+	// the fresh binary.
+	next := absOut + ".next"
 	goArgs := []string{
 		"build",
 		"-buildvcs=false",
 		"-overlay", filepath.Join(absGen, "overlay.json"),
-		"-o", absOut,
+		"-o", next,
 		*pkg,
 	}
 	cmd := exec.Command("go", goArgs...)
@@ -112,6 +118,21 @@ func cmdDevBuild(args []string) error {
 	}
 	if msg := strings.TrimSpace(stderr.String()); msg != "" {
 		fmt.Fprintln(os.Stderr, msg)
+	}
+	if _, err := os.Stat(absOut); err == nil {
+		// Move the current binary aside first (works even while it runs).
+		old := absOut + ".old"
+		if err := os.Remove(old); err != nil && !os.IsNotExist(err) {
+			// A previous .old is still in use (its killer failed): fall back
+			// to a unique name instead of failing the rebuild.
+			old = fmt.Sprintf("%s.old.%d", absOut, time.Now().UnixNano())
+		}
+		if err := os.Rename(absOut, old); err != nil {
+			return fmt.Errorf("swap %s: %w", absOut, err)
+		}
+	}
+	if err := os.Rename(next, absOut); err != nil {
+		return fmt.Errorf("publish %s: %w", absOut, err)
 	}
 	fmt.Printf("devbuild: built %s -> %s\n", *pkg, absOut)
 	return nil
