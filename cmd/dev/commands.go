@@ -147,7 +147,7 @@ func devRunConfig(args []string) error {
 	var jsonOut bool
 	fs := clikit.NewFlagSet("config")
 	fs.BoolVar(&jsonOut, "json", false, "print JSON")
-	backend := fs.String("docker-backend", "", "docker backend override: auto|desktop|wsl")
+	backend := fs.String("docker-backend", "", "docker backend override: auto|desktop|wsl|wsl-cli")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -160,10 +160,10 @@ func devRunConfig(args []string) error {
 		switch strings.ToLower(strings.TrimSpace(*backend)) {
 		case "auto":
 			override = ""
-		case "desktop", "wsl":
+		case "desktop", "wsl", "wsl-cli":
 			override = strings.ToLower(strings.TrimSpace(*backend))
 		default:
-			return fmt.Errorf("unknown docker backend %q (want auto, desktop or wsl)", *backend)
+			return fmt.Errorf("unknown docker backend %q (want auto, desktop, wsl or wsl-cli)", *backend)
 		}
 		stack.Conf.DockerBackend = override
 		if err := dev.SaveAppConf(stack.Paths, stack.Conf); err != nil {
@@ -214,8 +214,12 @@ func devRunDocker(args []string) error {
 	if b.TranslatePaths {
 		translate = "wslpath (host paths mapped into the daemon filesystem)"
 	}
+	endpoint := dev.DisplayEndpoint(b.Endpoint)
+	if b.Kind == dev.BackendWSLCLI {
+		endpoint = "docker CLI inside WSL (wsl.exe --exec docker)"
+	}
 	fmt.Printf("docker backend: %s\nendpoint:       %s\npaths:          %s\n",
-		b.Kind, dev.DisplayEndpoint(b.Endpoint), translate)
+		b.Kind, endpoint, translate)
 	if err := stack.InfraDriver().DockerAvailable(); err != nil {
 		return fmt.Errorf("daemon check failed: %w", err)
 	}

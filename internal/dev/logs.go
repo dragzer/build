@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -125,7 +124,7 @@ func TailLogs(path string, follow bool, tailLines int, out io.Writer) error {
 // ContainerLogsText captures recent container logs for TUI display.
 func (in *Infra) ContainerLogsText(service string, tail int) (string, error) {
 	args := []string{"logs", "--tail", fmt.Sprint(tail), service}
-	cmd := exec.Command("docker", in.composeArgs(args...)...)
+	cmd := in.dockerCmd(in.composeArgs(args...)...)
 	cmd.Env = in.composeEnv()
 	out, err := cmd.Output()
 	return string(out), err
@@ -138,7 +137,7 @@ func (in *Infra) ContainerLogs(service string, follow bool, tailLines int) error
 		args = append(args, "-f")
 	}
 	args = append(args, service)
-	cmd := exec.Command("docker", in.composeArgs(args...)...)
+	cmd := in.dockerCmd(in.composeArgs(args...)...)
 	cmd.Env = in.composeEnv()
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr

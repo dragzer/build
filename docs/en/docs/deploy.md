@@ -110,9 +110,9 @@ dev                           # interactive panel (TUI when stdout is a terminal
 
 On Windows pg/redis are always containers; dev only picks one docker daemon and both services (and their volumes) live there:
 
-- **Resolution order**: `DZB_DOCKER_BACKEND` env var → `docker_backend` override in `.dev/app.conf` → `DOCKER_HOST` from the environment (used verbatim) → auto-detection probing the Docker Desktop named pipe → the WSL relay `tcp://127.0.0.1:2375`.
+- **Resolution order**: `DZB_DOCKER_BACKEND` env var → `docker_backend` override in `.dev/app.conf` → `DOCKER_HOST` from the environment (used verbatim) → auto-detection probing the Docker Desktop named pipe → the WSL relay `tcp://127.0.0.1:2375` → the docker CLI inside WSL (`wsl-cli`, runs docker/compose through `wsl.exe`; no Windows docker CLI needed on PATH).
 - **Auto-detection results** are cached in `app.conf` (`docker_backend_detected`); the next run probes the known-good endpoint first and falls back to a full probe on failure.
-- **Override**: `dev config -docker-backend auto|desktop|wsl`; `dev docker [-probe]` shows the current backend and endpoint (`-probe` re-detects and refreshes the cache); `dev status` displays the backend kind.
+- **Override**: `dev config -docker-backend auto|desktop|wsl|wsl-cli`; `dev docker [-probe]` shows the current backend and endpoint (`-probe` re-detects and refreshes the cache); `dev status` displays the backend kind.
 - **Path translation**: the `wsl` backend maps bind-mount sources to `/mnt/c/...` via wslpath automatically; the `desktop` backend passes Windows paths through.
 - **Switching backends**: images and volumes are not shared across daemons. Run `dev pg backup` / `redis backup` first and `import` after switching.
 

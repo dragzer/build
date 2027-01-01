@@ -17,6 +17,19 @@ func fakeProbe(log *[]string, fail map[string]bool) func(string) error {
 	}
 }
 
+// stubWslProbe replaces the real WSL docker probe for the test's lifetime.
+func stubWslProbe(t *testing.T, fail bool) {
+	t.Helper()
+	old := wslDockerProbeFn
+	wslDockerProbeFn = func() error {
+		if fail {
+			return errors.New("no wsl docker")
+		}
+		return nil
+	}
+	t.Cleanup(func() { wslDockerProbeFn = old })
+}
+
 func TestResolveBackendWindowsOverride(t *testing.T) {
 	var probed []string
 	probe := fakeProbe(&probed, nil)
@@ -108,12 +121,23 @@ func TestResolveBackendWindowsAutoDetect(t *testing.T) {
 		t.Fatalf("backend = %+v, want wsl with translation", b.Kind)
 	}
 
-	// Nothing answers: error carries repair guidance.
+	// Nothing answers (and WSL docker is unavailable): error carries repair guidance.
 	probe = fakeProbe(&probed, map[string]bool{dockerDesktopPipe: true, wslDaemonRelayAddr: true})
+	stubWslProbe(t, true)
 	_, err = resolveBackendWindows(AppConf{}, false, probe)
 	if err == nil || !strings.Contains(err.Error(), "no reachable docker daemon") ||
 		!strings.Contains(err.Error(), "docker-tcp-relay") {
 		t.Fatalf("all-down err = %v, want guidance", err)
+	}
+
+	// Nothing answers on Windows but docker works inside WSL: wsl-cli mode.
+	stubWslProbe(t, false)
+	b, err = resolveBackendWindows(AppConf{}, false, probe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Kind != BackendWSLCLI || !b.TranslatePaths || b.Endpoint != "" {
+		t.Fatalf("backend = %+v, want wsl-cli with translation", b)
 	}
 }
 
@@ -155,6 +179,35 @@ func TestResolveBackendWindowsCacheOrder(t *testing.T) {
 	}
 }
 
+func TestResolveBackendWindowsWslCliOverride(t *testing.T) {
+	var probed []string
+	probe := fakeProbe(&probed, nil)
+	t.Setenv("DOCKER_HOST", wslDaemonRelayAddr) // override wins over env
+
+	t.Setenv("DZB_DOCKER_BACKEND", "wsl-cli")
+	stubWslProbe(t, false)
+	b, err := resolveBackendWindows(AppConf{}, false, probe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Kind != BackendWSLCLI || b.Endpoint != "" || !b.TranslatePaths {
+		t.Fatalf("backend = %+v, want wsl-cli with translation", b)
+	}
+
+	// Unreachable WSL docker fails the override with a precise message.
+	stubWslProbe(t, true)
+	if _, err := resolveBackendWindows(AppConf{}, false, probe); err == nil ||
+		!strings.Contains(err.Error(), "wsl-cli") {
+		t.Fatalf("unreachable wsl-cli err = %v, want reachability error", err)
+	}
+
+	t.Setenv("DZB_DOCKER_BACKEND", "bogus")
+	if _, err := resolveBackendWindows(AppConf{}, false, probe); err == nil ||
+		!strings.Contains(err.Error(), "wsl-cli or auto") {
+		t.Fatalf("bogus override err = %v, want unknown backend", err)
+	}
+}
+
 func TestAppConfDockerBackendRoundTrip(t *testing.T) {
 	paths := Paths{Build: t.TempDir()}
 	if err := SaveAppConf(paths, AppConf{DockerBackend: "desktop", DockerBackendDetected: "wsl"}); err != nil {
@@ -171,6 +224,13 @@ func TestAppConfDockerBackendRoundTrip(t *testing.T) {
 	conf = LoadAppConf(paths)
 	if conf.DockerBackend != "" || conf.DockerBackendDetected != "" {
 		t.Fatalf("invalid values kept: %+v", conf)
+	}
+	// wsl-cli is a valid cached detection.
+	if err := os.WriteFile(paths.AppConfPath(), []byte("docker_backend_detected=wsl-cli\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if conf = LoadAppConf(paths); conf.DockerBackendDetected != "wsl-cli" {
+		t.Fatalf("wsl-cli detection dropped: %+v", conf)
 	}
 	// auto override clears the key.
 	if err := SaveAppConf(paths, AppConf{Plugins: nil}); err != nil {

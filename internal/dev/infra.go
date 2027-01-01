@@ -55,11 +55,17 @@ func (in *Infra) logf(format string, args ...any) {
 }
 
 func (in *Infra) composeArgs(args ...string) []string {
+	composeFile, envFile := in.ComposeFile, in.EnvFile
+	if in.Backend.Kind == BackendWSLCLI {
+		// docker compose reads these files client-side inside WSL, so they
+		// must be WSL paths.
+		composeFile, envFile = daemonPath(composeFile), daemonPath(envFile)
+	}
 	out := []string{
 		"compose",
 		"-p", in.Project,
-		"--env-file", in.EnvFile,
-		"-f", in.ComposeFile,
+		"--env-file", envFile,
+		"-f", composeFile,
 	}
 	return append(out, args...)
 }
@@ -126,10 +132,30 @@ func daemonPath(p string) string {
 	return mapped
 }
 
+// dockerCmd builds the docker CLI invocation for the resolved backend. On
+// wsl-cli backends docker runs inside WSL through `wsl.exe --exec env ...
+// docker`: wsl.exe does not forward Windows environment variables (only
+// WSLENV-listed ones), so the compose path variables ride the command line
+// and the WSL docker CLI talks to its own daemon socket.
+func (in *Infra) dockerCmd(args ...string) *exec.Cmd {
+	if in.Backend.Kind == BackendWSLCLI {
+		wslArgs := []string{"--exec", "env",
+			"STACK_ROOT=" + daemonPath(in.StackRoot),
+			"DEPLOY_DIR=" + daemonPath(in.Paths.Deploy),
+			"docker"}
+		return exec.Command("wsl.exe", append(wslArgs, args...)...)
+	}
+	return exec.Command("docker", args...)
+}
+
 // composeEnv satisfies the ${STACK_ROOT:?} / ${DEPLOY_DIR:?} interpolations,
 // routing DOCKER_HOST to the resolved backend and translating host paths
-// only for daemons that need it (WSL).
+// only for daemons that need it (WSL). wsl-cli backends pass the variables
+// on the command line instead (see dockerCmd).
 func (in *Infra) composeEnv() []string {
+	if in.Backend.Kind == BackendWSLCLI {
+		return os.Environ()
+	}
 	env := os.Environ()
 	if in.Backend.Endpoint != "" && !hasEnvKey(env, "DOCKER_HOST") {
 		env = append(env, "DOCKER_HOST="+in.Backend.Endpoint)
@@ -150,7 +176,7 @@ func (in *Infra) compose(capture bool, args ...string) (string, error) {
 	if _, err := in.ensureBackend(); err != nil {
 		return "", err
 	}
-	cmd := exec.Command("docker", in.composeArgs(args...)...)
+	cmd := in.dockerCmd(in.composeArgs(args...)...)
 	cmd.Env = in.composeEnv()
 	if capture {
 		var buf bytes.Buffer
@@ -170,7 +196,7 @@ func (in *Infra) composeStdin(stdin []byte, args ...string) (string, error) {
 	if _, err := in.ensureBackend(); err != nil {
 		return "", err
 	}
-	cmd := exec.Command("docker", in.composeArgs(args...)...)
+	cmd := in.dockerCmd(in.composeArgs(args...)...)
 	cmd.Env = in.composeEnv()
 	var buf bytes.Buffer
 	cmd.Stdout = &buf
@@ -184,12 +210,15 @@ func (in *Infra) composeStdin(stdin []byte, args ...string) (string, error) {
 // resolution doubles as the reachability probe, so failures carry the full
 // repair guidance (see resolveBackend).
 func (in *Infra) DockerAvailable() error {
-	if _, err := exec.LookPath("docker"); err != nil {
-		return errors.New("docker CLI not found; install Docker Desktop (macOS/Windows) or Docker Engine (Linux/WSL)")
-	}
 	b, err := in.ensureBackend()
 	if err != nil {
 		return err
+	}
+	if b.Kind == BackendWSLCLI {
+		return wslDockerProbeFn()
+	}
+	if _, err := exec.LookPath("docker"); err != nil {
+		return errors.New("docker CLI not found; install Docker Desktop (macOS/Windows) or Docker Engine (Linux/WSL)")
 	}
 	return probeDocker(b.Endpoint)
 }
@@ -336,7 +365,7 @@ func (in *Infra) Backup(out string) (string, error) {
 	args := in.composeArgs("exec", "-T", "postgres", "pg_dump",
 		"-U", in.Env.PGUser(), "-d", in.Env.PGDatabase(),
 		"--format=custom", "--compress=6")
-	cmd := exec.Command("docker", args...)
+	cmd := in.dockerCmd(args...)
 	cmd.Env = in.composeEnv()
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -385,7 +414,7 @@ func (in *Infra) Restore(file string) error {
 		args := in.composeArgs("exec", "-T", "postgres", "pg_restore",
 			"-U", in.Env.PGUser(), "-d", in.Env.PGDatabase(),
 			"--no-password", "--exit-on-error")
-		cmd := exec.Command("docker", args...)
+		cmd := in.dockerCmd(args...)
 		cmd.Env = in.composeEnv()
 		var stderr bytes.Buffer
 		cmd.Stdin = bytes.NewReader(data)

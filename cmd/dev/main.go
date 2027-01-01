@@ -74,7 +74,7 @@ commands:
   status [--json]     show infra and service state
   logs [targets...] [-f] [--tail N]
   open                open the admin frontend in a browser
-  config [-docker-backend auto|desktop|wsl] [--json]
+  config [-docker-backend auto|desktop|wsl|wsl-cli] [--json]
                       print (or change) the effective configuration
   docker [-probe]     show the resolved docker backend; -probe re-detects
   pg    install|init|start|restart|stop|status|migrate|backup|import|reset

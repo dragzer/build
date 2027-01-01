@@ -149,11 +149,11 @@ func LoadAppConf(p Paths) AppConf {
 		case "lang":
 			conf.LangZH = val != "en"
 		case "docker_backend":
-			if val == "desktop" || val == "wsl" {
+			if validBackendKind(val) {
 				conf.DockerBackend = val
 			}
 		case "docker_backend_detected":
-			if val == "desktop" || val == "wsl" {
+			if validBackendKind(val) {
 				conf.DockerBackendDetected = val
 			}
 		}
@@ -207,6 +207,12 @@ func boolStr(b bool) string {
 		return "true"
 	}
 	return "false"
+}
+
+// validBackendKind accepts every resolvable docker backend kind, including
+// the cached wsl-cli detection.
+func validBackendKind(v string) bool {
+	return v == "desktop" || v == "wsl" || v == "wsl-cli"
 }
 
 func boolStr2(b bool, yes, no string) string {

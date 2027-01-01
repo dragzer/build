@@ -14,13 +14,15 @@ import (
 
 // BackendKind names the resolved docker daemon type. "env" means the
 // endpoint comes from the environment (or the platform default); "desktop"
-// and "wsl" are the two Windows-native daemon placements.
+// and "wsl" are the two Windows-native daemon placements; "wsl-cli" runs
+// the docker CLI inside WSL via wsl.exe (no Windows docker CLI needed).
 type BackendKind string
 
 const (
 	BackendEnv     BackendKind = "env"
 	BackendDesktop BackendKind = "desktop"
 	BackendWSL     BackendKind = "wsl"
+	BackendWSLCLI  BackendKind = "wsl-cli"
 )
 
 // wslDaemonRelayAddr is the TCP endpoint of the user-level socat relay inside
@@ -52,6 +54,33 @@ func dockerDesktopBackend() Backend {
 func wslRelayBackend() Backend {
 	return Backend{Kind: BackendWSL, Endpoint: wslDaemonRelayAddr, TranslatePaths: true}
 }
+
+// wslCliBackend returns the wsl-cli backend descriptor: docker runs inside
+// WSL through wsl.exe, so no Windows docker CLI and no relay are needed.
+func wslCliBackend() Backend {
+	return Backend{Kind: BackendWSLCLI, TranslatePaths: true}
+}
+
+// probeWslDocker checks that the docker CLI answers inside WSL.
+func probeWslDocker() error {
+	if _, err := exec.LookPath("wsl.exe"); err != nil {
+		return errors.New("wsl.exe not found; WSL-mode docker is unavailable")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "wsl.exe", "--exec", "docker", "info")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		msg := firstLine(strings.TrimSpace(string(out)))
+		if msg == "" {
+			msg = err.Error()
+		}
+		return fmt.Errorf("docker inside WSL did not answer: %s", msg)
+	}
+	return nil
+}
+
+// wslDockerProbeFn is indirected so tests can stub the WSL probe.
+var wslDockerProbeFn = probeWslDocker
 
 // envBackend honours a caller-provided DOCKER_HOST verbatim. The WSL relay
 // address keeps the path translation semantics; every other endpoint is
@@ -116,6 +145,7 @@ func firstLine(s string) string {
 //  3. cached detection from app.conf (unless fresh), probed first
 //  4. Docker Desktop named pipe
 //  5. WSL socat relay
+//  6. docker CLI inside WSL via wsl.exe (wsl-cli; no Windows CLI needed)
 //
 // Non-Windows hosts use the docker CLI default.
 func resolveBackend(conf AppConf, fresh bool, probe func(endpoint string) error) (Backend, error) {
@@ -153,27 +183,40 @@ func resolveBackendWindows(conf AppConf, fresh bool, probe func(endpoint string)
 		}
 		probed = append(probed, b.Endpoint)
 	}
+	// Last resort: nothing answered on Windows (often because no docker CLI
+	// is on PATH at all) but docker works inside WSL — run the CLI there
+	// through wsl.exe. No relay and no PATH entry required.
+	wslErr := wslDockerProbeFn()
+	if wslErr == nil {
+		return wslCliBackend(), nil
+	}
 	return Backend{}, fmt.Errorf(
-		"no reachable docker daemon (probed %s and %s)\n"+
+		"no reachable docker daemon (probed %s and %s; wsl-cli probe: %v)\n"+
 			"  install either Docker Desktop, or Docker Engine inside WSL with the\n"+
 			"  user-level relay (inside WSL check: systemctl --user status docker-tcp-relay);\n"+
-			"  then force a backend with: dev config -docker-backend desktop|wsl",
-		dockerDesktopPipe, wslDaemonRelayAddr)
+			"  dev also runs docker inside WSL automatically when the Windows docker\n"+
+			"  CLI is missing (wsl-cli mode; inside WSL check: docker info);\n"+
+			"  force a backend with: dev config -docker-backend desktop|wsl|wsl-cli",
+		dockerDesktopPipe, wslDaemonRelayAddr, wslErr)
 }
 
-// backendFromOverride resolves an explicit desktop|wsl selection and fails
-// fast with a precise message when that daemon is not reachable.
+// backendFromOverride resolves an explicit desktop|wsl|wsl-cli selection and
+// fails fast with a precise message when that daemon is not reachable.
 func backendFromOverride(name string, probe func(endpoint string) error) (Backend, error) {
 	var b Backend
+	probeFn := probe
 	switch BackendKind(strings.TrimSpace(name)) {
 	case BackendDesktop:
 		b = dockerDesktopBackend()
 	case BackendWSL:
 		b = wslRelayBackend()
+	case BackendWSLCLI:
+		b = wslCliBackend()
+		probeFn = func(string) error { return wslDockerProbeFn() }
 	default:
-		return Backend{}, fmt.Errorf("unknown docker backend %q (want desktop, wsl or auto)", name)
+		return Backend{}, fmt.Errorf("unknown docker backend %q (want desktop, wsl, wsl-cli or auto)", name)
 	}
-	if err := probe(b.Endpoint); err != nil {
+	if err := probeFn(b.Endpoint); err != nil {
 		return Backend{}, fmt.Errorf("docker backend %s (%s) is not reachable: %w",
 			b.Kind, displayEndpoint(b.Endpoint), err)
 	}
