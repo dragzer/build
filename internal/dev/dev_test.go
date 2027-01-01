@@ -1,6 +1,7 @@
 package dev
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -121,6 +122,56 @@ func TestDiscoverPlugins(t *testing.T) {
 	// A missing root still returns the required core.
 	if got := DiscoverPlugins(filepath.Join(root, "absent")); len(got) != 1 || got[0] != "system" {
 		t.Fatalf("DiscoverPlugins(missing root) = %v, want [system]", got)
+	}
+}
+
+func TestWorkspacePluginsManifest(t *testing.T) {
+	root := t.TempDir()
+	// A plugin checkout living outside the workspace root.
+	external := t.TempDir()
+	if err := os.WriteFile(filepath.Join(external, "manifest.json"), []byte(`{"id":"demo"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	manifest := fmt.Sprintf(`{"version":1,"plugins":[
+		{"id":"demo","path":%q},
+		{"id":"ghost","path":"../nowhere"},
+		{"id":"","path":"x"},
+		{"id":"notice","path":%q}
+	]}`, filepath.ToSlash(external), filepath.ToSlash(filepath.Join(root, "notice")))
+	if err := os.WriteFile(filepath.Join(root, "dev-plugins.json"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "notice"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "notice", "manifest.json"), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	mapped := LoadWorkspacePlugins(root)
+	if got := mapped["demo"]; got != filepath.Clean(external) {
+		t.Fatalf("mapped[demo] = %q, want %q", got, external)
+	}
+	if _, ok := mapped["ghost"]; ok {
+		t.Fatalf("missing directory must be skipped")
+	}
+	if _, ok := mapped["notice"]; !ok {
+		t.Fatalf("relative path must resolve against root")
+	}
+
+	// Manifest entries join sibling discovery in DiscoverPlugins.
+	got := DiscoverPlugins(root)
+	want := "system,demo,notice"
+	if strings.Join(got, ",") != want {
+		t.Fatalf("DiscoverPlugins = %v, want %v", got, want)
+	}
+
+	// Malformed file: no mappings, no panic.
+	if err := os.WriteFile(filepath.Join(root, "dev-plugins.json"), []byte("{broken"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if m := LoadWorkspacePlugins(root); len(m) != 0 {
+		t.Fatalf("broken manifest must yield no mappings, got %v", m)
 	}
 }
 

@@ -102,9 +102,13 @@ func (s *Stack) InfraDriver() *Infra {
 // Generate runs the zero-copy devgen and writes the air/vite configs.
 func (s *Stack) Generate() (string, error) {
 	external := ExternalPlugins(s.Plugins)
+	mapped := LoadWorkspacePlugins(s.Paths.Root)
 	var repos []pluginpkg.DevGenPlugin
 	for _, id := range external {
-		dir := filepath.Join(s.Paths.Root, id)
+		dir, ok := mapped[strings.ToLower(id)]
+		if !ok {
+			dir = filepath.Join(s.Paths.Root, id)
+		}
 		if !dirExists(dir) {
 			return "", fmt.Errorf("plugin repo %s is not a local checkout", id)
 		}

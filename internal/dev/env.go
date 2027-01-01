@@ -5,6 +5,7 @@
 package dev
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -97,24 +98,80 @@ func IsRequiredPlugin(name string) bool {
 }
 
 // DiscoverPlugins lists the mandatory system core plus sibling plugin
-// repositories (directories with manifest.json, excluding system/build).
+// repositories (directories with manifest.json, excluding system/build)
+// and any entries of the workspace manifest <root>/dev-plugins.json.
 func DiscoverPlugins(root string) []string {
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		return []string{RequiredPlugin}
 	}
-	var names []string
+	names := map[string]bool{}
 	for _, entry := range entries {
 		name := entry.Name()
 		if strings.EqualFold(name, RequiredPlugin) || strings.EqualFold(name, "build") {
 			continue
 		}
 		if entry.IsDir() && fileExists(filepath.Join(root, name, "manifest.json")) {
-			names = append(names, name)
+			names[name] = true
 		}
 	}
-	sort.Strings(names)
-	return append([]string{RequiredPlugin}, names...)
+	for id := range LoadWorkspacePlugins(root) {
+		if !strings.EqualFold(id, RequiredPlugin) && !strings.EqualFold(id, "build") {
+			names[id] = true
+		}
+	}
+	list := make([]string, 0, len(names))
+	for name := range names {
+		list = append(list, name)
+	}
+	sort.Strings(list)
+	return append([]string{RequiredPlugin}, list...)
+}
+
+// workspacePluginsFile is the workspace-level manifest of externally hosted
+// plugin checkouts (dev-plugins.json). Entries map a plugin id to a local
+// directory, which may live anywhere on disk (e.g. a mounted share from the
+// machine that develops the plugin). dzb new-plugin -with-plugins seeds the
+// per-repo copy under .dragz-work/; this file is the workspace-level view
+// consumed by the dev CLI.
+const workspacePluginsFile = "dev-plugins.json"
+
+// LoadWorkspacePlugins parses <root>/dev-plugins.json and returns id →
+// absolute directory for entries whose path exists. Relative paths resolve
+// against root. Entries with missing directories are skipped so callers can
+// fall back to sibling discovery.
+func LoadWorkspacePlugins(root string) map[string]string {
+	mapped := map[string]string{}
+	data, err := os.ReadFile(filepath.Join(root, workspacePluginsFile))
+	if err != nil {
+		return mapped
+	}
+	var doc struct {
+		Version int `json:"version"`
+		Plugins []struct {
+			ID   string `json:"id"`
+			Path string `json:"path"`
+		} `json:"plugins"`
+	}
+	if err := json.Unmarshal(data, &doc); err != nil || doc.Version != 1 {
+		return mapped
+	}
+	for _, p := range doc.Plugins {
+		id := strings.TrimSpace(p.ID)
+		path := strings.TrimSpace(p.Path)
+		if id == "" || path == "" {
+			continue
+		}
+		dir := path
+		if !filepath.IsAbs(dir) {
+			dir = filepath.Join(root, dir)
+		}
+		if !dirExists(dir) {
+			continue
+		}
+		mapped[strings.ToLower(id)] = filepath.Clean(dir)
+	}
+	return mapped
 }
 
 // ExternalPlugins filters out the mandatory system core.
