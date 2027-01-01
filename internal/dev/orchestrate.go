@@ -101,6 +101,9 @@ func (s *Stack) InfraDriver() *Infra {
 
 // Generate runs the zero-copy devgen and writes the air/vite configs.
 func (s *Stack) Generate() (string, error) {
+	if err := s.ensureJobsDzb(); err != nil {
+		return "", fmt.Errorf("ensure jobs dzb: %w", err)
+	}
 	external := ExternalPlugins(s.Plugins)
 	mapped := LoadWorkspacePlugins(s.Paths.Root)
 	var repos []pluginpkg.DevGenPlugin
@@ -182,7 +185,13 @@ func (s *Stack) renderAirConfig(svc, gen string, external []string) string {
 	sep := string(os.PathSeparator)
 	ext := exeSuffix
 	systemServer := s.Paths.SystemServerDir()
-	dzbRel := relPath(systemServer, s.Paths.DzbPath())
+	dzbPath := s.Paths.DzbPath()
+	if svc == "jobs-runner" {
+		if jobsDzb := filepath.Join(s.Paths.BinDir(), "dzb-jobs.exe"); fileExists(jobsDzb) {
+			dzbPath = jobsDzb
+		}
+	}
+	dzbRel := relPath(systemServer, dzbPath)
 	genRel := relPath(systemServer, gen)
 	if runtime_windows() {
 		// air runs the command through cmd.exe on Windows, which cannot
@@ -193,6 +202,13 @@ func (s *Stack) renderAirConfig(svc, gen string, external []string) string {
 	tmpDir := "system" + sep + "server" + sep + ".air-" + svc
 	bin := ".air-" + svc + string(os.PathSeparator) + svc + ext
 	cmd := fmt.Sprintf("%s devbuild -gen %s -pkg ./cmd/%s -out %s", dzbRel, genRel, svc, bin)
+	// Stagger the two air instances on Windows so their build commands do not
+	// launch cmd.exe/dzb.exe at the same instant; devbuild's lock then
+	// serialises the actual devgen + go build step.
+	delay := 800
+	if svc == "jobs-runner" {
+		delay = 3200
+	}
 
 	includeDirs := []string{"system" + sep + "server"}
 	for _, id := range external {
@@ -219,7 +235,7 @@ tmp_dir = %s
   cmd = %s
   bin = %s
   args_bin = ["-f", ".dev-local/%s.yaml"]
-  delay = 800
+  delay = %d
   exclude_dir = [%s]
   exclude_regex = ["_test\\.go$"]
   include_ext = ["go", "sql", "json"]
@@ -236,7 +252,7 @@ tmp_dir = %s
 `,
 		relPath(systemServer, s.Paths.Root),
 		tomlString(tmpDir), tomlString(cmd), tomlString(bin), svc,
-		tomlList(excludeDirs), tomlList(includeDirs))
+		delay, tomlList(excludeDirs), tomlList(includeDirs))
 }
 
 // relPath computes a relative path from fromDir to target in OS separators.
@@ -303,6 +319,30 @@ func (s *Stack) EnsureDzb() (string, error) {
 		return "", fmt.Errorf("dzb build failed: %w", err)
 	}
 	return dzb, nil
+}
+
+// ensureJobsDzb keeps a separate copy of dzb.exe for jobs-runner's air on
+// Windows. Two air instances launching the same cmd.exe/dzb.exe concurrently
+// can fail with Windows ERROR_ACCESS_DENIED (exit status 5); distinct binaries
+// avoid that contention while devbuild's lock still serialises the builds.
+func (s *Stack) ensureJobsDzb() error {
+	if !runtime_windows() {
+		return nil
+	}
+	src := s.Paths.DzbPath()
+	si, err := os.Stat(src)
+	if err != nil {
+		return err
+	}
+	dst := filepath.Join(s.Paths.BinDir(), "dzb-jobs.exe")
+	if di, err := os.Stat(dst); err == nil && di.Size() == si.Size() && !di.ModTime().Before(si.ModTime()) {
+		return nil
+	}
+	data, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(dst, data, 0o755)
 }
 
 func sameFile(a, b string) bool {
@@ -443,7 +483,7 @@ func (s *Stack) StartService(target string, env DeployEnv) error {
 	default:
 		return fmt.Errorf("unknown service: %s", target)
 	}
-	if !waitPortOpen(ServicePort(target, env), 30*time.Second) {
+	if !waitPortOpen(ServicePort(target, env), 60*time.Second) {
 		return fmt.Errorf("%s did not open port %d within 30s (check %s)", target, ServicePort(target, env), s.logFile(target))
 	}
 	s.logf("  ok %s started", target)

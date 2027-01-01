@@ -74,6 +74,17 @@ func cmdDevBuild(args []string) error {
 	if err != nil {
 		return err
 	}
+	absOut, err := filepath.Abs(*out)
+	if err != nil {
+		return err
+	}
+	// Both air instances rebuild on shared Go changes; serialise the entire
+	// devgen + go build step so they never race on the generated tree.
+	unlock, err := acquireDevBuildLock(absGen)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	opts := pluginpkg.DevGenOptions{SystemDir: meta.SystemDir, GenDir: absGen}
 	for _, p := range meta.Plugins {
 		opts.Plugins = append(opts.Plugins, pluginpkg.DevGenPlugin{ID: p.ID, Dir: p.Dir})
@@ -81,15 +92,6 @@ func cmdDevBuild(args []string) error {
 	if _, err := pluginpkg.DevGen(opts); err != nil {
 		return err
 	}
-	absOut, err := filepath.Abs(*out)
-	if err != nil {
-		return err
-	}
-	unlock, err := acquireDevBuildLock(absGen)
-	if err != nil {
-		return err
-	}
-	defer unlock()
 	// Windows: air builds BEFORE killing the running server, and `go build -o`
 	// cannot overwrite a running exe (access denied). Build to a temp name and
 	// swap by rename — renaming a running exe is allowed, so the rebuild lands
