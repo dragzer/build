@@ -110,9 +110,11 @@ type AppConf struct {
 	Plugins   []string // nil means "no saved file yet" -> select every discovered plugin
 	NoMigrate bool
 	LangZH    bool
+	// DockerBackend is the persisted backend override set by
+	// `dev docker host|wsl`; empty means auto-detect.
+	DockerBackend string
 	// DockerBackendDetected caches the last auto-detection result so later
-	// runs probe the known-good endpoint first. Overrides come from the
-	// DZB_DOCKER_BACKEND environment variable, not app.conf.
+	// runs probe the known-good backend first.
 	DockerBackendDetected string
 }
 
@@ -146,9 +148,13 @@ func LoadAppConf(p Paths) AppConf {
 			conf.NoMigrate = val == "true" || val == "1"
 		case "lang":
 			conf.LangZH = val != "en"
+		case "docker_backend":
+			if v := normalizeBackendKind(val); v != "" {
+				conf.DockerBackend = v
+			}
 		case "docker_backend_detected":
-			if validBackendKind(val) {
-				conf.DockerBackendDetected = val
+			if v := normalizeBackendKind(val); v != "" {
+				conf.DockerBackendDetected = v
 			}
 		}
 	}
@@ -165,6 +171,7 @@ func SaveAppConf(p Paths, conf AppConf) error {
 		"no_migrate":              boolStr(conf.NoMigrate),
 		"lang":                    boolStr2(conf.LangZH, "zh", "en"),
 		"plugins":                 strings.Join(conf.Plugins, ","),
+		"docker_backend":          conf.DockerBackend,
 		"docker_backend_detected": conf.DockerBackendDetected,
 	}
 	var lines []string
@@ -202,11 +209,8 @@ func boolStr(b bool) string {
 	return "false"
 }
 
-// validBackendKind accepts every resolvable docker backend kind, including
-// the cached wsl-cli detection.
-func validBackendKind(v string) bool {
-	return v == "desktop" || v == "wsl" || v == "wsl-cli"
-}
+// normalizeBackendKind (backend.go) validates and maps legacy backend kind
+// spellings; unknown values are dropped on load.
 
 func boolStr2(b bool, yes, no string) string {
 	if b {

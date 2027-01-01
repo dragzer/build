@@ -56,7 +56,7 @@ func (in *Infra) logf(format string, args ...any) {
 
 func (in *Infra) composeArgs(args ...string) []string {
 	composeFile, envFile := in.ComposeFile, in.EnvFile
-	if in.Backend.Kind == BackendWSLCLI {
+	if in.Backend.Kind == BackendWSL {
 		// docker compose reads these files client-side inside WSL, so they
 		// must be WSL paths.
 		composeFile, envFile = daemonPath(composeFile), daemonPath(envFile)
@@ -133,12 +133,12 @@ func daemonPath(p string) string {
 }
 
 // dockerCmd builds the docker CLI invocation for the resolved backend. On
-// wsl-cli backends docker runs inside WSL through `wsl.exe --exec env ...
+// wsl backends docker runs inside WSL through `wsl.exe --exec env ...
 // docker`: wsl.exe does not forward Windows environment variables (only
 // WSLENV-listed ones), so the compose path variables ride the command line
 // and the WSL docker CLI talks to its own daemon socket.
 func (in *Infra) dockerCmd(args ...string) *exec.Cmd {
-	if in.Backend.Kind == BackendWSLCLI {
+	if in.Backend.Kind == BackendWSL {
 		wslArgs := []string{"--exec", "env",
 			"STACK_ROOT=" + daemonPath(in.StackRoot),
 			"DEPLOY_DIR=" + daemonPath(in.Paths.Deploy),
@@ -150,10 +150,10 @@ func (in *Infra) dockerCmd(args ...string) *exec.Cmd {
 
 // composeEnv satisfies the ${STACK_ROOT:?} / ${DEPLOY_DIR:?} interpolations,
 // routing DOCKER_HOST to the resolved backend and translating host paths
-// only for daemons that need it (WSL). wsl-cli backends pass the variables
+// only for daemons that need it (WSL). wsl backends pass the variables
 // on the command line instead (see dockerCmd).
 func (in *Infra) composeEnv() []string {
-	if in.Backend.Kind == BackendWSLCLI {
+	if in.Backend.Kind == BackendWSL {
 		return os.Environ()
 	}
 	env := os.Environ()
@@ -214,7 +214,7 @@ func (in *Infra) DockerAvailable() error {
 	if err != nil {
 		return err
 	}
-	if b.Kind == BackendWSLCLI {
+	if b.Kind == BackendWSL {
 		return wslDockerProbeFn()
 	}
 	if _, err := exec.LookPath("docker"); err != nil {

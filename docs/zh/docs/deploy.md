@@ -110,10 +110,10 @@ dev                           # 交互面板（TTY 下进入 TUI）
 
 Windows 上 pg/redis 始终是容器，dev 只需选中一个 docker daemon，两个服务（含数据卷）落在同一处：
 
-- **探测顺序**：`DZB_DOCKER_BACKEND` 环境变量 → `.dev/app.conf` 的 `docker_backend` 覆盖 → 环境里的 `DOCKER_HOST`（原样使用）→ 自动探测 Docker Desktop 命名管道 → WSL 中继 `tcp://127.0.0.1:2375` → WSL 内 docker CLI（`wsl-cli`，经 `wsl.exe` 执行 docker/compose，无需 Windows docker CLI 在 PATH）。
+- **探测顺序**：`DZB_DOCKER_BACKEND` 环境变量 → `.dev/app.conf` 的 `docker_backend` 覆盖（`dev docker host|wsl` 持久化）→ 环境里的 `DOCKER_HOST`（原样使用）→ `host` 后端：自动探测 Docker Desktop 命名管道 → WSL 中继 `tcp://127.0.0.1:2375` → `wsl` 后端：WSL 内 docker CLI（经 `wsl.exe` 执行 docker/compose，无需 Windows docker CLI 在 PATH）。
 - **自动探测结果**缓存进 `app.conf`（`docker_backend_detected`），下次先探已知可用端点，失败再走全量探测。
-- **覆盖开关**：`DZB_DOCKER_BACKEND=desktop|wsl|wsl-cli` 环境变量；`dev docker [-probe]` 查看当前后端与端点（`-probe` 强制重新探测并刷新缓存）；`dev status` 显示后端类型。
-- **路径翻译**：`wsl` 后端自动把 bind-mount 源路径经 wslpath 映射为 `/mnt/c/...`；`desktop` 后端直传 Windows 路径。
+- **覆盖开关**：`dev docker host|wsl|auto`（持久化进 `app.conf`）或 `DZB_DOCKER_BACKEND=host|wsl` 环境变量；`dev docker [-probe]` 查看当前后端与端点（`-probe` 强制重新探测并刷新缓存）；`dev status` 显示后端类型。
+- **路径翻译**：`wsl` 后端与 `host` 后端的 relay 端点自动把 bind-mount 源路径经 wslpath 映射为 `/mnt/c/...`；其余 `host` 端点（Docker Desktop）直传 Windows 路径。
 - **切换后端**：镜像与数据卷不跨 daemon 共享。先 `dev pg backup` / `redis backup`，切换后用 `import` 迁移数据。
 
 ## Kubernetes（k3s）

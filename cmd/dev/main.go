@@ -67,7 +67,8 @@ commands:
   status [--json]     show infra and service state
   logs [targets...] [-f] [--tail N]
                       targets default to admin-api jobs-runner admin-web
-  docker [-probe]     show the resolved docker backend; -probe re-detects
+  docker [host|wsl|auto] [-probe]
+                      show (or persist) the docker backend; -probe re-detects
   pg|redis <op>       ops: install init start restart stop status
                       pg also: migrate; both: backup import reset
                       flags: --out FILE --yes

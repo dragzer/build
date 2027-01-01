@@ -129,25 +129,51 @@ func intArg(args []string, name string, fallback int) int {
 }
 
 // backendEndpointLabel renders the endpoint for human-readable output; the
-// wsl-cli backend has no endpoint, it runs docker inside WSL via wsl.exe.
+// wsl backend has no endpoint, it runs docker inside WSL via wsl.exe.
 func backendEndpointLabel(kind, endpoint string) string {
-	if kind == string(dev.BackendWSLCLI) {
+	if kind == string(dev.BackendWSL) {
 		return "docker CLI inside WSL via wsl.exe"
 	}
 	return dev.DisplayEndpoint(endpoint)
 }
 
-// devRunDocker implements `dev docker [-probe]`: report the resolved docker
-// backend; -probe re-runs detection and refreshes the app.conf cache.
+// devRunDocker implements `dev docker [host|wsl|auto] [-probe]`: report the
+// resolved docker backend; a positional argument persists the backend
+// selection in app.conf ("auto" clears it); -probe re-runs detection and
+// refreshes the app.conf cache.
 func devRunDocker(args []string) error {
 	probe := fsBoolFlag(args, "-probe") || fsBoolFlag(args, "--probe")
+	var set string
+	for _, a := range args {
+		if strings.HasPrefix(a, "-") {
+			continue
+		}
+		set = strings.ToLower(strings.TrimSpace(a))
+		break
+	}
 	stack, err := newStack(nil, false)
 	if err != nil {
 		return err
 	}
-	b, err := dev.ResolveBackend(stack.Paths, probe)
+	if set != "" {
+		switch set {
+		case "auto":
+			stack.Conf.DockerBackend = ""
+		case "host", "wsl":
+			stack.Conf.DockerBackend = set
+		default:
+			return fmt.Errorf("unknown docker backend %q (want host, wsl or auto)", set)
+		}
+		if err := dev.SaveAppConf(stack.Paths, stack.Conf); err != nil {
+			return err
+		}
+	}
+	b, err := dev.ResolveBackend(stack.Paths, probe || set != "")
 	if err != nil {
 		return err
+	}
+	if set != "" {
+		fmt.Printf("config: docker backend -> %s (persisted in app.conf)\n", set)
 	}
 	translate := "none (host paths passed through)"
 	if b.TranslatePaths {
