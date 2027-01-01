@@ -539,7 +539,7 @@ func (s *Stack) Up(opts UpOptions) error {
 		}
 	}
 	configsReady := fileExists(filepath.Join(s.Paths.SystemServerDir(), ".dev-local", "admin-api.yaml"))
-	if needDB {
+	if needDB && !fullInfra {
 		pgUp := infra.PostgresRunning()
 		switch {
 		case !pgUp && !configsReady:
