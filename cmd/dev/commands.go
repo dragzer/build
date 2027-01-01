@@ -135,45 +135,16 @@ func intArg(args []string, name string, fallback int) int {
 	return fallback
 }
 
-func devRunOpen() error {
-	stack, err := newStack(nil, false)
-	if err != nil {
-		return err
-	}
-	return stack.Open()
-}
-
 func devRunConfig(args []string) error {
 	var jsonOut bool
 	fs := clikit.NewFlagSet("config")
 	fs.BoolVar(&jsonOut, "json", false, "print JSON")
-	backend := fs.String("docker-backend", "", "docker backend override: auto|desktop|wsl|wsl-cli")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	stack, err := newStack(nil, false)
 	if err != nil {
 		return err
-	}
-	if strings.TrimSpace(*backend) != "" {
-		var override string
-		switch strings.ToLower(strings.TrimSpace(*backend)) {
-		case "auto":
-			override = ""
-		case "desktop", "wsl", "wsl-cli":
-			override = strings.ToLower(strings.TrimSpace(*backend))
-		default:
-			return fmt.Errorf("unknown docker backend %q (want auto, desktop, wsl or wsl-cli)", *backend)
-		}
-		stack.Conf.DockerBackend = override
-		if err := dev.SaveAppConf(stack.Paths, stack.Conf); err != nil {
-			return err
-		}
-		shown := override
-		if shown == "" {
-			shown = "auto"
-		}
-		fmt.Printf("config: docker backend override -> %s\n", shown)
 	}
 	backendKind, backendEndpoint := "unreachable", ""
 	if b, berr := stack.InfraDriver().ResolvedBackend(); berr == nil {
@@ -194,8 +165,17 @@ func devRunConfig(args []string) error {
 	fmt.Printf("root:     %s\nbuild:    %s\ndeploy:   %s\ngen dir:  %s\nplugins:  %s\nbackend:  %s (%s)\n",
 		stack.Paths.Root, stack.Paths.Build, stack.Paths.Deploy,
 		stack.Paths.GenDir(stack.Plugins), strings.Join(stack.Plugins, ", "),
-		backendKind, dev.DisplayEndpoint(backendEndpoint))
+		backendKind, backendEndpointLabel(backendKind, backendEndpoint))
 	return nil
+}
+
+// backendEndpointLabel renders the endpoint for human-readable output; the
+// wsl-cli backend has no endpoint, it runs docker inside WSL via wsl.exe.
+func backendEndpointLabel(kind, endpoint string) string {
+	if kind == string(dev.BackendWSLCLI) {
+		return "docker CLI inside WSL via wsl.exe"
+	}
+	return dev.DisplayEndpoint(endpoint)
 }
 
 // devRunDocker implements `dev docker [-probe]`: report the resolved docker
@@ -214,10 +194,7 @@ func devRunDocker(args []string) error {
 	if b.TranslatePaths {
 		translate = "wslpath (host paths mapped into the daemon filesystem)"
 	}
-	endpoint := dev.DisplayEndpoint(b.Endpoint)
-	if b.Kind == dev.BackendWSLCLI {
-		endpoint = "docker CLI inside WSL (wsl.exe --exec docker)"
-	}
+	endpoint := backendEndpointLabel(string(b.Kind), b.Endpoint)
 	fmt.Printf("docker backend: %s\nendpoint:       %s\npaths:          %s\n",
 		b.Kind, endpoint, translate)
 	if err := stack.InfraDriver().DockerAvailable(); err != nil {

@@ -34,8 +34,6 @@ func main() {
 		err = devRunStatus(args)
 	case "logs":
 		err = devRunLogs(args)
-	case "open":
-		err = devRunOpen()
 	case "config":
 		err = devRunConfig(args)
 	case "pg":
@@ -73,9 +71,7 @@ commands:
   restart [targets...]  stop then start the given targets
   status [--json]     show infra and service state
   logs [targets...] [-f] [--tail N]
-  open                open the admin frontend in a browser
-  config [-docker-backend auto|desktop|wsl|wsl-cli] [--json]
-                      print (or change) the effective configuration
+  config [--json]     print the effective configuration
   docker [-probe]     show the resolved docker backend; -probe re-detects
   pg    install|init|start|restart|stop|status|migrate|backup|import|reset
                       flags: --out FILE  --yes

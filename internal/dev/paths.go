@@ -110,11 +110,9 @@ type AppConf struct {
 	Plugins   []string // nil means "no saved file yet" -> select every discovered plugin
 	NoMigrate bool
 	LangZH    bool
-	// DockerBackend is the explicit docker backend override: "desktop" or
-	// "wsl"; empty means auto-detect.
-	DockerBackend string
 	// DockerBackendDetected caches the last auto-detection result so later
-	// runs probe the known-good endpoint first.
+	// runs probe the known-good endpoint first. Overrides come from the
+	// DZB_DOCKER_BACKEND environment variable, not app.conf.
 	DockerBackendDetected string
 }
 
@@ -148,10 +146,6 @@ func LoadAppConf(p Paths) AppConf {
 			conf.NoMigrate = val == "true" || val == "1"
 		case "lang":
 			conf.LangZH = val != "en"
-		case "docker_backend":
-			if validBackendKind(val) {
-				conf.DockerBackend = val
-			}
 		case "docker_backend_detected":
 			if validBackendKind(val) {
 				conf.DockerBackendDetected = val
@@ -168,10 +162,9 @@ func SaveAppConf(p Paths, conf AppConf) error {
 		return err
 	}
 	updates := map[string]string{
-		"no_migrate":             boolStr(conf.NoMigrate),
-		"lang":                   boolStr2(conf.LangZH, "zh", "en"),
-		"plugins":                strings.Join(conf.Plugins, ","),
-		"docker_backend":         conf.DockerBackend,
+		"no_migrate":              boolStr(conf.NoMigrate),
+		"lang":                    boolStr2(conf.LangZH, "zh", "en"),
+		"plugins":                 strings.Join(conf.Plugins, ","),
 		"docker_backend_detected": conf.DockerBackendDetected,
 	}
 	var lines []string

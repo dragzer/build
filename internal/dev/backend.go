@@ -140,7 +140,7 @@ func firstLine(s string) string {
 // resolveBackend picks the docker backend for this machine.
 //
 // Windows resolution order:
-//  1. explicit override (env DZB_DOCKER_BACKEND, then app.conf docker_backend)
+//  1. explicit override via the DZB_DOCKER_BACKEND environment variable
 //  2. DOCKER_HOST set in the environment: used verbatim
 //  3. cached detection from app.conf (unless fresh), probed first
 //  4. Docker Desktop named pipe
@@ -160,9 +160,6 @@ func resolveBackendWindows(conf AppConf, fresh bool, probe func(endpoint string)
 	if override := strings.TrimSpace(os.Getenv("DZB_DOCKER_BACKEND")); override != "" {
 		return backendFromOverride(override, probe)
 	}
-	if override := strings.TrimSpace(conf.DockerBackend); override != "" {
-		return backendFromOverride(override, probe)
-	}
 	if _, set := os.LookupEnv("DOCKER_HOST"); set {
 		return envBackend(), nil
 	}
@@ -173,15 +170,26 @@ func resolveBackendWindows(conf AppConf, fresh bool, probe func(endpoint string)
 			candidates = append(candidates, dockerDesktopBackend())
 		case BackendWSL:
 			candidates = append(candidates, wslRelayBackend())
+		case BackendWSLCLI:
+			candidates = append(candidates, wslCliBackend())
 		}
 	}
 	candidates = append(candidates, dockerDesktopBackend(), wslRelayBackend())
 	var probed []string
 	for _, b := range candidates {
-		if probe(b.Endpoint) == nil {
+		var perr error
+		if b.Kind == BackendWSLCLI {
+			// No endpoint to probe: wsl-cli viability is the WSL docker probe.
+			perr = wslDockerProbeFn()
+		} else {
+			perr = probe(b.Endpoint)
+		}
+		if perr == nil {
 			return b, nil
 		}
-		probed = append(probed, b.Endpoint)
+		if b.Endpoint != "" {
+			probed = append(probed, b.Endpoint)
+		}
 	}
 	// Last resort: nothing answered on Windows (often because no docker CLI
 	// is on PATH at all) but docker works inside WSL — run the CLI there
@@ -196,7 +204,7 @@ func resolveBackendWindows(conf AppConf, fresh bool, probe func(endpoint string)
 			"  user-level relay (inside WSL check: systemctl --user status docker-tcp-relay);\n"+
 			"  dev also runs docker inside WSL automatically when the Windows docker\n"+
 			"  CLI is missing (wsl-cli mode; inside WSL check: docker info);\n"+
-			"  force a backend with: dev config -docker-backend desktop|wsl|wsl-cli",
+			"  force a backend with: DZB_DOCKER_BACKEND=desktop|wsl|wsl-cli",
 		dockerDesktopPipe, wslDaemonRelayAddr, wslErr)
 }
 

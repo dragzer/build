@@ -158,6 +158,17 @@ func TestResolveBackendWindowsCacheOrder(t *testing.T) {
 		t.Fatalf("cached wsl: backend=%s probed=%v, want relay first", b.Kind, probed)
 	}
 
+	// Cached wsl-cli detection probes the WSL docker CLI first.
+	probed = nil
+	stubWslProbe(t, false)
+	b, err = resolveBackendWindows(AppConf{DockerBackendDetected: "wsl-cli"}, false, probe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Kind != BackendWSLCLI || len(probed) != 0 {
+		t.Fatalf("cached wsl-cli: backend=%s probed=%v, want wsl-cli without endpoint probes", b.Kind, probed)
+	}
+
 	// Stale cache (relay down) falls back to desktop.
 	probe = fakeProbe(&probed, map[string]bool{wslDaemonRelayAddr: true})
 	b, err = resolveBackendWindows(AppConf{DockerBackendDetected: "wsl"}, false, probe)
@@ -210,11 +221,11 @@ func TestResolveBackendWindowsWslCliOverride(t *testing.T) {
 
 func TestAppConfDockerBackendRoundTrip(t *testing.T) {
 	paths := Paths{Build: t.TempDir()}
-	if err := SaveAppConf(paths, AppConf{DockerBackend: "desktop", DockerBackendDetected: "wsl"}); err != nil {
+	if err := SaveAppConf(paths, AppConf{DockerBackendDetected: "wsl"}); err != nil {
 		t.Fatal(err)
 	}
 	conf := LoadAppConf(paths)
-	if conf.DockerBackend != "desktop" || conf.DockerBackendDetected != "wsl" {
+	if conf.DockerBackendDetected != "wsl" {
 		t.Fatalf("conf = %+v", conf)
 	}
 	// Invalid values are dropped on load.
@@ -222,7 +233,7 @@ func TestAppConfDockerBackendRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	conf = LoadAppConf(paths)
-	if conf.DockerBackend != "" || conf.DockerBackendDetected != "" {
+	if conf.DockerBackendDetected != "" {
 		t.Fatalf("invalid values kept: %+v", conf)
 	}
 	// wsl-cli is a valid cached detection.
@@ -237,7 +248,7 @@ func TestAppConfDockerBackendRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	conf = LoadAppConf(paths)
-	if conf.DockerBackend != "" || conf.DockerBackendDetected != "" {
+	if conf.DockerBackendDetected != "" {
 		t.Fatalf("override not cleared: %+v", conf)
 	}
 }
