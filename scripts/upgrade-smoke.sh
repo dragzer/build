@@ -182,9 +182,11 @@ assert_contains_csv "$PLUGINS_NEW" member "upgraded plugin list"
 PENDING="$(api_json "$TOKEN" GET /api/system/plugins | python3 -c '
 import json, sys
 doc = json.load(sys.stdin)
-print(sum(p.get("pendingMigrations", 0) for p in doc["data"]))
+# Disabled plugins (social here) keep pending migrations until first enable;
+# only the plugins running in this stack must be fully migrated.
+print(sum(p.get("pendingMigrations", 0) for p in doc["data"] if p.get("enabled")))
 ')"
-assert_eq 0 "$PENDING" "pending plugin migrations after upgrade"
+assert_eq 0 "$PENDING" "pending plugin migrations of enabled plugins after upgrade"
 assert_eq 200 "$(http_status "$TOKEN" /api/system/notices)" "upgraded /api/system/notices"
 assert_eq 200 "$(http_status "$TOKEN" /api/member/levels)" "upgraded /api/member/levels"
 MENU_CODES_NEW="$(menu_codes "$TOKEN")"
