@@ -51,8 +51,14 @@ system_layout() {
 NEW_LAYOUT="$(system_layout "$SYSTEM_DIR")" || fail "SYSTEM_DIR=$SYSTEM_DIR does not look like a system checkout"
 [ "$NEW_LAYOUT" = "server" ] || fail "current SYSTEM_DIR must use server/ layout (got $NEW_LAYOUT)"
 OLD_LAYOUT="$(system_layout "$OLD_SYSTEM_DIR")" || fail "OLD_SYSTEM_DIR=$OLD_SYSTEM_DIR does not look like a system checkout"
-[ -d "$OLD_BUILD_DIR/targets" ] || fail "OLD_BUILD_DIR=$OLD_BUILD_DIR does not look like a build checkout"
-[ -d "$OLD_BUILD_DIR/targets/$OLD_LAYOUT" ] || fail "OLD_BUILD_DIR=$OLD_BUILD_DIR is missing targets/$OLD_LAYOUT"
+OLD_BUILD_LAYOUT=""
+if [ -f "$OLD_BUILD_DIR/deploy/docker/Dockerfile.server" ]; then
+  OLD_BUILD_LAYOUT="deploy"
+elif [ -d "$OLD_BUILD_DIR/targets/$OLD_LAYOUT" ]; then
+  OLD_BUILD_LAYOUT="targets"
+else
+  fail "OLD_BUILD_DIR=$OLD_BUILD_DIR is neither a deploy/ nor a legacy targets/$OLD_LAYOUT checkout"
+fi
 command -v "$DZB_BIN" >/dev/null 2>&1 || fail "dzb binary not found (set DZB_BIN)"
 command -v "$DZB_OLD_BIN" >/dev/null 2>&1 || fail "previous-release CLI not found (set DZB_OLD_BIN)"
 
@@ -85,6 +91,18 @@ build_images() {
   ok "built $label images"
 }
 
+# Releases using the unified deploy/ layout share one server image and the
+# stock postgres image, just like the current tree.
+build_old_images() {
+  local label="$1" context="$2"
+  if [ "$OLD_BUILD_LAYOUT" = "deploy" ]; then
+    docker build -q -f "$OLD_BUILD_DIR/deploy/docker/Dockerfile.server" -t "dragz-admin-api:$label" "$context" >/dev/null
+    ok "built $label image"
+  else
+    build_images "$label" "$context" "$OLD_BUILD_DIR/targets" "$OLD_LAYOUT"
+  fi
+}
+
 # The current build tree ships one server image for admin-api and jobs-runner
 # (deploy/docker/Dockerfile.server) and uses the stock postgres image.
 build_new_images() {
@@ -106,13 +124,13 @@ use_label() {
 NEW_WS="$WORK/new-full"
 if old_tree_bundles_plugins; then
   log "building previous-release images from bundled tree $OLD_SYSTEM_DIR"
-  build_images old "$OLD_SYSTEM_DIR" "$OLD_BUILD_DIR/targets" "$OLD_LAYOUT"
+  build_old_images old "$OLD_SYSTEM_DIR"
 else
   [ -n "$OLD_LOCK" ] && [ -f "$OLD_LOCK" ] || fail "OLD_LOCK must point at the previous release's release.lock.json (system tree no longer bundles plugins)"
   OLD_WS="$WORK/old-full"
   log "assembling previous-release staging from $OLD_SYSTEM_DIR + $OLD_LOCK (layout: $OLD_LAYOUT)"
   assemble_from_lock "$OLD_SYSTEM_DIR" "$OLD_WS" "$OLD_LOCK" "previous-release full staging" "$DZB_OLD_BIN" "$OLD_BUILD_DIR"
-  build_images old "$OLD_WS" "$OLD_BUILD_DIR/targets" "$OLD_LAYOUT"
+  build_old_images old "$OLD_WS"
 fi
 log "building new full-edition staging and images"
 assemble_from_lock "$SYSTEM_DIR" "$NEW_WS" "$BUILD_DIR/release.lock.json" "new full staging" "$DZB_BIN" "$BUILD_DIR"
