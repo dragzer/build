@@ -63,7 +63,8 @@ func usage() {
 
 commands:
   (none)              interactive panel when stdout is a terminal
-  up [targets...]     default: start all services (infra auto-started when needed)
+  up [targets...]     default: start all services only; infra is never touched
+                      (postgres down or configs missing -> run "up infra" first)
                       targets: all (infra+migrations+services), infra (pg+redis+migrations),
                                pg, redis, admin-api, jobs-runner, admin-web
                       flags: --plugins a,b --no-migrate --foreground

@@ -61,7 +61,7 @@ bash deploy/scripts/restore.sh deploy/backups/db-<timestamp>.dump --yes
 bash deploy/scripts/healthcheck.sh --wait 120
 go build -o bin/dzb ./cmd/dzb                      # build dzb (packaging/contract entry)
 go build -o bin/dev ./cmd/dev                      # build dev (local-dev orchestration entry, includes internal/dev)
-dev up                                       # start all services (infra auto-started); up all also runs migrations/configs
+dev up                                       # start services only (infra untouched; run `up infra` first when postgres is down); up all also runs migrations/configs
 dev status [--json]                          # infra and service state
 dev down                                     # stop all services (infra stays up; down all stops infra too)
 bash deploy/scripts/deploy.sh --prod --tag v1.2.0   # production: validate .env -> pull images -> migrate -> roll out
@@ -88,7 +88,7 @@ The dev entrypoint is `dev` (a standalone CLI built from `cmd/dev`; the runtime 
 Common commands:
 
 ```bash
-dev up                        # default: start all services (infra auto-started, incl. migrations/configs on first use)
+dev up                        # default: start all services (infra never touched; errors with an `up infra` hint when postgres is down or configs are missing)
 dev up all                    # infra + migrations + rendered configs + all services (--plugins a,b / --no-migrate)
 dev up infra                  # postgres/redis + migrations only (no services)
 dev up pg                     # ensure postgres only (up redis likewise)

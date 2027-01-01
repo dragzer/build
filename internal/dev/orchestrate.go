@@ -459,7 +459,7 @@ func isDarwin() bool { return runtime.GOOS == "darwin" }
 
 // UpOptions control one `up` invocation.
 type UpOptions struct {
-	Targets   []string // parsed targets; empty = all services (infra auto-started)
+	Targets   []string // parsed targets; empty = all services (infra must already be up)
 	Plugins   []string // non-empty overrides the saved selection
 	NoMigrate bool
 }
@@ -468,11 +468,12 @@ type UpOptions struct {
 //
 // Target semantics:
 //   - (empty)        all services (admin-api, jobs-runner, admin-web); infra is
-//     auto-started when not running (without migrations)
+//     never touched — postgres/redis and rendered host configs must already
+//     exist (`dev up infra` / `dev up all` manage them)
 //   - all            infra (with migrations/plugin enable/config render) + all services
 //   - infra          postgres + redis + migrations + config rendering, no services
 //   - pg / redis     ensure just that infra piece
-//   - <service>      gen + start that service; infra auto-started when needed
+//   - <service>      gen + start that service; infra is never touched
 func (s *Stack) Up(opts UpOptions) error {
 	if len(opts.Plugins) > 0 {
 		s.Plugins = CanonicalPlugins(opts.Plugins)
@@ -486,12 +487,11 @@ func (s *Stack) Up(opts UpOptions) error {
 
 	// plan: what to bring up
 	fullInfra := false // infra.Up + migrations + plugin enable + config render
-	autoInfra := false // ensure infra running only (no migrations)
 	onlyPG, onlyRedis := false, false
 	needGen := false
 	services := []string{}
 	if len(targets) == 0 {
-		autoInfra, needGen = true, true
+		needGen = true
 		services = append(services, ServiceTargets...)
 	} else {
 		for _, t := range targets {
@@ -507,9 +507,6 @@ func (s *Stack) Up(opts UpOptions) error {
 				onlyRedis = true
 			default:
 				needGen = true
-				if t != "admin-web" {
-					autoInfra = true
-				}
 				services = append(services, t)
 			}
 		}
@@ -524,13 +521,26 @@ func (s *Stack) Up(opts UpOptions) error {
 		return infra.EnsureRedis()
 	}
 
-	// Auto-infra escalates to the full flow on first use: when postgres is
-	// not running or host configs were never rendered, migrations and config
-	// rendering are required for the Go services to start at all.
+	// up/down never manage infra implicitly: `up` starts host services only.
+	// The Go services need postgres and the rendered host configs, so fail
+	// fast with a hint instead of letting air-built binaries crash-loop.
+	needDB := false
+	for _, svc := range services {
+		if svc != "admin-web" {
+			needDB = true
+		}
+	}
 	configsReady := fileExists(filepath.Join(s.Paths.SystemServerDir(), ".dev-local", "admin-api.yaml"))
-	if autoInfra && (!infra.PostgresRunning() || !configsReady) {
-		fullInfra = true
-		autoInfra = false
+	if needDB {
+		pgUp := infra.PostgresRunning()
+		switch {
+		case !pgUp && !configsReady:
+			return errors.New("infra is not up (postgres down, host configs never rendered); run `dev up infra` first, or `dev up all` to include migrations and config rendering")
+		case !pgUp:
+			return errors.New("postgres is not running; run `dev up infra` first (or `dev up all`)")
+		case !configsReady:
+			return errors.New("host configs not rendered yet (system/server/.dev-local/*.yaml missing); run `dev up infra` to render them")
+		}
 	}
 
 	if fullInfra {

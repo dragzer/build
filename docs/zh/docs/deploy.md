@@ -61,7 +61,7 @@ bash deploy/scripts/restore.sh deploy/backups/db-<时间戳>.dump --yes
 bash deploy/scripts/healthcheck.sh --wait 120
 go build -o bin/dzb ./cmd/dzb                      # 构建 dzb（打包/契约入口）
 go build -o bin/dev ./cmd/dev                      # 构建 dev（本地开发编排入口，含 internal/dev）
-dev up                                       # 启动全部服务（infra 未起自动先起）；up all 连迁移与渲染一起跑
+dev up                                       # 只启动服务（不管 infra；postgres 未起先跑 up infra）；up all 连迁移与渲染一起跑
 dev status [--json]                          # 基础设施与服务状态
 dev down                                     # 停全部服务（infra 保持运行；down all 连 infra）
 bash deploy/scripts/deploy.sh --prod --tag v1.2.0   # 生产：校验 .env → 拉镜像 → 迁移 → 滚动更新
@@ -88,7 +88,7 @@ bash deploy/scripts/rollback.sh                     # 回滚到上一次 --prod 
 常用命令：
 
 ```bash
-dev up                        # 默认启动全部服务（admin-api/jobs-runner/admin-web；infra 未起自动先起并补渲染/迁移）
+dev up                        # 默认启动全部服务（admin-api/jobs-runner/admin-web；不碰 infra，postgres 未起或配置未渲染会报错并提示 up infra）
 dev up all                    # infra + 迁移 + 渲染配置 + 全部服务（--plugins a,b / --no-migrate）
 dev up infra                  # 只起 postgres/redis + 迁移（不起服务）
 dev up pg                     # 只确保 postgres（up redis 同理）
